@@ -107,10 +107,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       }
 
       case 'setupProject':
-        await this.handleSetupProject(
-          message.payload?.bcVersion,
-          message.payload?.country,
-        );
+        await this.handleSetupProject();
         break;
 
       case 'checkUpdates':
@@ -503,42 +500,36 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   // ─── One-Click Project Setup ───
 
-  private async handleSetupProject(sidebarBcVersion?: string, sidebarCountry?: string): Promise<void> {
+  private async handleSetupProject(): Promise<void> {
     const appJson = this.alProjectService.getAppJson();
     if (!appJson) {
       vscode.window.showWarningMessage('No app.json found in workspace.');
       return;
     }
 
-    // Prefer explicit sidebar selection; fall back to country picker
-    let country: string;
-    if (sidebarCountry) {
-      country = sidebarCountry;
-    } else {
-      // Show country picker dialog
-      const countries = await this.artifactsService.getCountryOptions();
-      const countryPick = await vscode.window.showQuickPick(
-        countries.map(c => ({ label: c.label, value: c.value })),
-        {
-          placeHolder: 'Select target country/localization for this project',
-          title: 'AL Packagist — Setup Project',
-        },
-      );
-      if (!countryPick) { return; } // user cancelled
-      country = countryPick.value === 'all' ? 'w1' : countryPick.value;
-    }
-
-    // Prefer sidebar version selection over app.json
-    const platformVer = appJson.platform;
-    let bcVersion: string | undefined = sidebarBcVersion;
-    if (!bcVersion && platformVer) {
-      const major = parseInt(platformVer.split('.')[0], 10);
+    // Derive BC version from app.json application version
+    const applicationVer = appJson.application;
+    let bcVersion: string | undefined;
+    if (applicationVer) {
+      const major = parseInt(applicationVer.split('.')[0], 10);
       if (!isNaN(major) && major >= 17) {
         bcVersion = String(major);
       }
     }
 
-    log(`Setup Project: country=${country}, bcVersion=${bcVersion ?? 'latest'}, platform=${platformVer}, application=${appJson.application}`);
+    // Always ask the user for the target country
+    const countries = await this.artifactsService.getCountryOptions();
+    const countryPick = await vscode.window.showQuickPick(
+      countries.filter(c => c.value !== 'all').map(c => ({ label: c.label, value: c.value })),
+      {
+        placeHolder: `Select target country/localization (BC ${bcVersion ?? 'latest'})`,
+        title: 'AL Packagist — Setup Project',
+      },
+    );
+    if (!countryPick) { return; }
+    const country = countryPick.value;
+
+    log(`Setup Project: country=${country}, bcVersion=${bcVersion ?? 'latest'}, application=${applicationVer}, platform=${appJson.platform}`);
 
     this.view?.webview.postMessage({
       type: 'setupProjectProgress',

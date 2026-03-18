@@ -144,13 +144,7 @@ function init(): void {
   setupBtn.addEventListener('click', () => {
     setupBtn.disabled = true;
     setupBtn.textContent = 'Setting up...';
-    vscode.postMessage({
-      type: 'setupProject',
-      payload: {
-        bcVersion: bcVersionSelect.value !== 'latest' ? bcVersionSelect.value : undefined,
-        country: countrySelect.value !== 'all' ? countrySelect.value : undefined,
-      },
-    });
+    vscode.postMessage({ type: 'setupProject' });
   });
 
   // Update All button
