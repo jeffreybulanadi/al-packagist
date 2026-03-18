@@ -927,76 +927,31 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-keybindingLabel-foreground, var(--vscode-foreground));
     }
 
-    /* ── BC Fluent Action Bar ── */
-    .action-bar {
+    /* ── Install All Core ── */
+    .install-all-bar {
+      padding: 8px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
-      background: var(--vscode-sideBar-background);
     }
-    .action-info {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 4px 12px 0;
-      font-size: 11px;
-    }
-    .action-info .setup-project-name {
-      font-weight: 600;
-      color: var(--vscode-foreground);
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .action-info .setup-dep-count {
-      color: var(--vscode-descriptionForeground);
-      font-size: 10px;
-      flex-shrink: 0;
-    }
-    .action-buttons {
-      display: flex;
-      gap: 4px;
-      padding: 6px 12px;
-    }
-    .action-buttons > div {
-      flex: 1;
-      min-width: 0;
-    }
-    .action-btn {
-      flex: 1;
-      padding: 4px 0;
+    .install-all-btn {
+      width: 100%;
+      padding: 6px 0;
       font: inherit;
-      font-size: 11px;
-      font-weight: 500;
-      border: none;
-      cursor: pointer;
-      transition: opacity 0.1s;
-      text-align: center;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .action-btn:hover { opacity: 0.85; }
-    .action-btn:disabled { opacity: 0.5; cursor: default; }
-    .action-btn.primary {
-      background: #107c10;
-      color: #fff;
-    }
-    .action-btn.navy {
+      font-size: 11.5px;
+      font-weight: 600;
       background: var(--vscode-button-background, #002050);
       color: var(--vscode-button-foreground, #fff);
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.15s;
     }
-    .action-btn.secondary {
-      background: transparent;
-      color: var(--vscode-textLink-foreground, #0078D4);
-      border: 1px solid var(--vscode-textLink-foreground, #0078D4);
-    }
-    .action-btn.secondary:hover {
-      background: var(--vscode-textLink-foreground, #0078D4);
-      color: #fff;
-    }
+    .install-all-btn:hover { opacity: 0.85; }
+    .install-all-btn:disabled { opacity: 0.5; cursor: wait; }
 
-    .action-bar .install-progress {
-      margin: 0 12px 6px;
+    .install-progress {
+      margin-top: 6px;
       display: none;
     }
-    .action-bar .install-progress.active { display: block; }
+    .install-progress.active { display: block; }
     .progress-track {
       width: 100%;
       height: 3px;
@@ -1195,9 +1150,43 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     .hidden { display: none !important; }
 
-    /* ── Updates Detail ── */
-    .updates-detail {
-      padding: 6px 12px;
+    /* ── Setup Project ── */
+    .setup-bar {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
+    }
+    .setup-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      font-size: 11px;
+    }
+    .setup-project-name {
+      font-weight: 600;
+      color: var(--vscode-foreground);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .setup-dep-count {
+      color: var(--vscode-descriptionForeground);
+      font-size: 10px;
+      flex-shrink: 0;
+    }
+    .setup-btn {
+      width: 100%;
+      padding: 6px 0;
+      font: inherit; font-size: 11.5px; font-weight: 600;
+      background: #107c10;
+      color: #fff;
+      border: none;
+      cursor: pointer; transition: opacity 0.15s;
+    }
+    .setup-btn:hover { opacity: 0.85; }
+    .setup-btn:disabled { opacity: 0.5; cursor: wait; }
+
+    /* ── Updates Section ── */
+    .updates-bar {
+      padding: 8px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
     }
     .updates-header {
@@ -1208,6 +1197,20 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font-size: 11px;
       font-weight: 600;
     }
+    .check-updates-btn {
+      width: 100%;
+      padding: 4px 0;
+      font: inherit; font-size: 10.5px; font-weight: 500;
+      background: transparent;
+      color: var(--vscode-textLink-foreground, #0078D4);
+      border: 1px solid var(--vscode-textLink-foreground, #0078D4);
+      cursor: pointer;
+    }
+    .check-updates-btn:hover {
+      background: var(--vscode-textLink-foreground, #0078D4);
+      color: #fff;
+    }
+    .check-updates-btn:disabled { opacity: 0.5; cursor: wait; }
     .update-all-btn {
       padding: 2px 8px;
       font: inherit; font-size: 10px; font-weight: 500;
@@ -1305,40 +1308,30 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     </div>
   </div>
 
-  <!-- BC Fluent Action Bar -->
-  <div class="action-bar" id="actionBar">
-    <div id="setupBar" class="action-info hidden">
+  <!-- Setup Project (shown when AL project detected) -->
+  <div id="setupBar" class="setup-bar hidden">
+    <div class="setup-info">
       <span class="setup-project-name" id="setupProjectName"></span>
       <span class="setup-dep-count" id="setupDepCount"></span>
     </div>
-    <div class="action-buttons">
-      <div id="setupBtnWrap" class="hidden">
-        <button class="action-btn primary" id="setupBtn">Setup</button>
-      </div>
-      <div id="installAllBar" class="hidden">
-        <button class="action-btn navy" id="installAllBtn">Install All</button>
-      </div>
-      <div id="checkUpdatesBar">
-        <button class="action-btn secondary" id="checkUpdatesBtn">Updates</button>
-      </div>
-    </div>
+    <button class="setup-btn" id="setupBtn">Setup Project</button>
     <div class="install-progress" id="setupProgress">
       <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
       <div class="progress-label" id="setupProgressLabel"></div>
     </div>
-    <div class="install-progress" id="installProgress">
-      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-      <div class="progress-label" id="progressLabel"></div>
-    </div>
   </div>
 
-  <!-- Updates Detail (expands when updates found) -->
-  <div id="updatesBar" class="updates-detail hidden">
+  <!-- Auto-Update Detection -->
+  <div id="updatesBar" class="updates-bar hidden">
     <div class="updates-header" id="updatesHeader">
-      <span>Updates (<span id="updateCount">0</span>)</span>
+      <span>Updates Available (<span id="updateCount">0</span>)</span>
       <button class="update-all-btn" id="updateAllBtn">Update All</button>
     </div>
     <div id="updatesList" class="updates-list"></div>
+  </div>
+
+  <div id="checkUpdatesBar" class="updates-bar">
+    <button class="check-updates-btn" id="checkUpdatesBtn">Check for Updates</button>
   </div>
 
   <!-- Welcome state (first load) -->
@@ -1363,6 +1356,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   </div>
 
   <div id="empty" class="state hidden">No packages found.</div>
+
+  <div id="installAllBar" class="install-all-bar hidden">
+    <button class="install-all-btn" id="installAllBtn">Install All Core Symbols</button>
+    <div class="install-progress" id="installProgress">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-label" id="progressLabel"></div>
+    </div>
+  </div>
 
   <div id="count" class="count-bar hidden"></div>
   <div id="packageList" class="pkg-list" tabindex="0"></div>
