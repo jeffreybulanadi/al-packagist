@@ -66,10 +66,8 @@ let currentUpdates: UpdateInfo[] = [];
 function init(): void {
   // Restore filter state
   const saved = vscode.getState() as { filtersOpen?: boolean; feedId?: string } | null;
-  if (saved?.filtersOpen === false) {
-    filterPanel.classList.remove('open');
-  } else {
-    // Default: open on first use
+  if (saved?.filtersOpen) {
+    // Only open if user explicitly opened it before
     filterPanel.classList.add('open');
     filterToggle.classList.add('active');
   }

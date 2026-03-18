@@ -860,6 +860,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
     .filter-panel.open { display: flex; }
 
+    .filter-action {
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.12));
+    }
+
     .filter-row {
       display: flex;
       gap: 4px;
@@ -1295,7 +1301,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       </div>
       <button class="filter-toggle" id="filterToggle" title="Show filters">⚙</button>
     </div>
-    <div class="filter-panel open" id="filterPanel">
+    <div class="filter-panel" id="filterPanel">
       <div class="filter-label">Version & Region</div>
       <div class="filter-row">
         <select id="bcVersionSelect">
@@ -1305,33 +1311,36 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           <option value="w1">Loading...</option>
         </select>
       </div>
+      <!-- Power features tucked in filter panel -->
+      <div id="setupBar" class="setup-bar hidden">
+        <div class="setup-info">
+          <span class="setup-project-name" id="setupProjectName"></span>
+          <span class="setup-dep-count" id="setupDepCount"></span>
+        </div>
+        <button class="setup-btn" id="setupBtn">Setup Project</button>
+        <div class="install-progress" id="setupProgress">
+          <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
+          <div class="progress-label" id="setupProgressLabel"></div>
+        </div>
+      </div>
+      <div id="installAllBar" class="install-all-bar hidden">
+        <button class="install-all-btn" id="installAllBtn">Install All Core Symbols</button>
+        <div class="install-progress" id="installProgress">
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-label" id="progressLabel"></div>
+        </div>
+      </div>
+      <div id="checkUpdatesBar" class="filter-action">
+        <button class="check-updates-btn" id="checkUpdatesBtn">Check for Updates</button>
+      </div>
+      <div id="updatesBar" class="updates-bar hidden">
+        <div class="updates-header" id="updatesHeader">
+          <span>Updates Available (<span id="updateCount">0</span>)</span>
+          <button class="update-all-btn" id="updateAllBtn">Update All</button>
+        </div>
+        <div id="updatesList" class="updates-list"></div>
+      </div>
     </div>
-  </div>
-
-  <!-- Setup Project (shown when AL project detected) -->
-  <div id="setupBar" class="setup-bar hidden">
-    <div class="setup-info">
-      <span class="setup-project-name" id="setupProjectName"></span>
-      <span class="setup-dep-count" id="setupDepCount"></span>
-    </div>
-    <button class="setup-btn" id="setupBtn">Setup Project</button>
-    <div class="install-progress" id="setupProgress">
-      <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
-      <div class="progress-label" id="setupProgressLabel"></div>
-    </div>
-  </div>
-
-  <!-- Auto-Update Detection -->
-  <div id="updatesBar" class="updates-bar hidden">
-    <div class="updates-header" id="updatesHeader">
-      <span>Updates Available (<span id="updateCount">0</span>)</span>
-      <button class="update-all-btn" id="updateAllBtn">Update All</button>
-    </div>
-    <div id="updatesList" class="updates-list"></div>
-  </div>
-
-  <div id="checkUpdatesBar" class="updates-bar">
-    <button class="check-updates-btn" id="checkUpdatesBtn">Check for Updates</button>
   </div>
 
   <!-- Welcome state (first load) -->
@@ -1356,14 +1365,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   </div>
 
   <div id="empty" class="state hidden">No packages found.</div>
-
-  <div id="installAllBar" class="install-all-bar hidden">
-    <button class="install-all-btn" id="installAllBtn">Install All Core Symbols</button>
-    <div class="install-progress" id="installProgress">
-      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-      <div class="progress-label" id="progressLabel"></div>
-    </div>
-  </div>
 
   <div id="count" class="count-bar hidden"></div>
   <div id="packageList" class="pkg-list" tabindex="0"></div>
