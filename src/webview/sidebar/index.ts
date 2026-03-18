@@ -46,6 +46,7 @@ const skeletonEl = document.getElementById('skeleton')!;
 
 // New: setup project
 const setupBar = document.getElementById('setupBar')!;
+const setupBtnWrap = document.getElementById('setupBtnWrap')!;
 const setupProjectName = document.getElementById('setupProjectName')!;
 const setupDepCount = document.getElementById('setupDepCount')!;
 const setupBtn = document.getElementById('setupBtn') as HTMLButtonElement;
@@ -148,7 +149,7 @@ function init(): void {
 
   installAllBtn.addEventListener('click', () => {
     installAllBtn.disabled = true;
-    installAllBtn.textContent = 'Resolving packages...';
+    installAllBtn.textContent = 'Resolving...';
     vscode.postMessage({
       type: 'installAllCore',
       payload: {
@@ -226,7 +227,7 @@ function browse(): void {
   // Only show "Install All Core Symbols" for Microsoft feed
   const isMs = getActiveFeedId() === 'ms-symbols';
   installAllBtn.disabled = false;
-  installAllBtn.textContent = 'Install All Core Symbols';
+  installAllBtn.textContent = 'Install All';
   installProgress.classList.remove('active');
   focusIndex = -1;
   fetchPackages(true);
@@ -372,26 +373,26 @@ function onInstallAllProgress(p: {
 }): void {
   if (p.status === 'resolving') {
     installAllBtn.disabled = true;
-    installAllBtn.textContent = 'Resolving dependency tree...';
+    installAllBtn.textContent = 'Resolving...';
     installProgress.classList.add('active');
     progressFill.style.width = '0%';
     progressLabel.textContent = 'Discovering core packages...';
   } else if (p.status === 'installing') {
     const name = p.current ? friendlyName(p.current) : '';
     const pct = p.total ? Math.round(((p.installed! + 1) / p.total) * 100) : 0;
-    installAllBtn.textContent = `Installing ${p.installed! + 1}/${p.total}...`;
+    installAllBtn.textContent = `${p.installed! + 1}/${p.total}...`;
     progressFill.style.width = pct + '%';
     progressLabel.textContent = name;
   } else if (p.status === 'done') {
     installAllBtn.disabled = false;
     if (p.installed && p.installed > 0) {
-      installAllBtn.textContent = `${p.installed}/${p.total} core symbols installed`;
+      installAllBtn.textContent = `${p.installed}/${p.total} done`;
       installAllBtn.disabled = true;
       progressFill.style.width = '100%';
       progressLabel.textContent = 'Complete!';
       setTimeout(() => { installProgress.classList.remove('active'); }, 3000);
     } else {
-      installAllBtn.textContent = 'Install All Core Symbols';
+      installAllBtn.textContent = 'Install All';
       installProgress.classList.remove('active');
     }
   }
@@ -409,8 +410,10 @@ function onAlProjectInfo(p: {
     if (p.depCount && p.depCount > 0) { depInfo.push(`${p.depCount} deps`); }
     setupDepCount.textContent = depInfo.join(' · ');
     show(setupBar);
+    show(setupBtnWrap);
   } else {
     hide(setupBar);
+    hide(setupBtnWrap);
   }
 }
 
@@ -439,7 +442,7 @@ function onSetupProgress(p: {
       setupProgressLabel.textContent = 'Project setup complete!';
       setTimeout(() => { setupProgress.classList.remove('active'); }, 3000);
     } else {
-      setupBtn.textContent = 'Setup Project';
+      setupBtn.textContent = 'Setup';
       setupProgress.classList.remove('active');
     }
   }

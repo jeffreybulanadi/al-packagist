@@ -54,7 +54,8 @@
         },
         {
           "id": "alPackagist.installedPackages",
-          "name": "Installed Packages"
+          "name": "Installed Packages",
+          "visibility": "collapsed"
         }
       ]
     },

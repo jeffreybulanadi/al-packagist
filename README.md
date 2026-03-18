@@ -1,44 +1,37 @@
 # AL Packagist
 
-Browse and install Business Central symbol packages without leaving VS Code. Pick your BC version, pick your country, and get what you need.
+[![VS Marketplace](https://img.shields.io/visual-studio-marketplace/v/learnbeyondbc.al-packagist)](https://marketplace.visualstudio.com/items?itemName=learnbeyondbc.al-packagist)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/learnbeyondbc.al-packagist)](https://marketplace.visualstudio.com/items?itemName=learnbeyondbc.al-packagist)
 
----
+A package browser for Business Central AL projects. Search symbol feeds, see what your project needs, and install with one click.
 
-## What it does
+## Features
 
-**Browse feeds.** The sidebar shows packages from the Microsoft Symbols and AppSource feeds. Filter by BC version (14 through 27) and country/region. Search by name. Results are cached so switching between filters is fast after the first load.
-
-**See package details.** Click any package to open a detail panel in the editor. Version history, dependency tree, download count, and an install button in one place.
-
-**Know what your project needs.** The extension reads your `app.json` and figures out which symbols are missing. The status bar shows something like `BC 26 - AU - 3/5 symbols`. CodeLens labels appear above each dependency in `app.json` with their current status.
-
-**Install and restore.** Install individual packages with a button, or run Restore All to resolve the full dependency tree and install everything that is missing. When you open a workspace with missing symbols, the extension can restore them automatically.
-
-**Use your own feeds.** Add private or Azure DevOps package feeds through settings. They show up as additional tabs in the sidebar.
-
----
+- **Sidebar browser** — browse Microsoft Symbols and AppSource feeds from the activity bar. Filter by BC version and country, search by name. Results are cached so switching filters is fast.
+- **Package details** — click any package to see version history, dependencies, and download count. Install from there.
+- **Dependency tracking** — reads your `app.json` and shows what's installed, missing, or outdated. Status bar shows a summary like `BC 26 - AU - 3/5 symbols`. CodeLens appears above each dependency in `app.json`.
+- **Restore** — install missing packages one by one, or hit Restore All to resolve the full dependency tree. Auto-restore on workspace open is on by default.
+- **Custom feeds** — add private or Azure DevOps NuGet feeds. They show up as tabs next to the built-in ones.
 
 ## Getting Started
 
-1. Install from the VS Code Marketplace.
-2. Open a folder that contains `app.json`.
+1. Install from the Marketplace.
+2. Open a folder with an `app.json`.
 3. Click the AL Packagist icon in the Activity Bar.
 
-The extension also works without an AL project if you just want to explore what is available on the feeds.
-
----
+Works without an AL project too — handy if you just want to browse the feeds.
 
 ## Settings
 
 | Setting | Default | Description |
-|---------|---------|-------------|
-| `alPackagist.defaultCountry` | `w1` | Default country/region filter |
-| `alPackagist.packagesFolder` | `.alpackages` | Where downloaded packages go |
+|---|---|---|
+| `alPackagist.defaultCountry` | `w1` | Country/region filter |
+| `alPackagist.packagesFolder` | `.alpackages` | Where packages are stored |
 | `alPackagist.includePrerelease` | `false` | Show prerelease versions |
-| `alPackagist.autoRestoreOnOpen` | `true` | Offer to restore missing symbols on startup |
-| `alPackagist.customFeeds` | `[]` | Additional package feeds |
+| `alPackagist.autoRestoreOnOpen` | `true` | Restore missing symbols on startup |
+| `alPackagist.customFeeds` | `[]` | Additional NuGet V3 feeds |
 
-### Custom Feeds
+### Custom Feed Example
 
 ```json
 "alPackagist.customFeeds": [
@@ -49,31 +42,23 @@ The extension also works without an AL project if you just want to explore what 
 ]
 ```
 
----
-
 ## Commands
 
-| Command | What it does |
-|---------|-------------|
-| `AL Packagist: Open Package Browser` | Opens the sidebar |
-| `AL Packagist: Restore All Packages` | Installs all missing dependencies |
-| `AL Packagist: Refresh Packages` | Clears cache and reloads |
-| `AL Packagist: Search Packages` | Opens a quick search input |
+All available via `Ctrl+Shift+P`:
 
----
+- **AL Packagist: Open Package Browser** — focus the sidebar
+- **AL Packagist: Restore All Packages** — install everything that's missing
+- **AL Packagist: Refresh Packages** — clear cache and reload
+- **AL Packagist: Search Packages** — quick search
 
-## Development
+## Requirements
 
-```bash
-npm install
-npm run build
-# F5 to launch the Extension Development Host
-```
+VS Code 1.85+. An `app.json` in the workspace for project-aware features.
+
+## Issues
+
+[GitHub Issues](https://github.com/learnbeyondbc/ALPackagist/issues)
 
 ## License
 
 [MIT](LICENSE)
-
----
-
-Built by [LearnBeyondBC](https://learnbeyondbc.com)
