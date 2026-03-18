@@ -190,12 +190,13 @@ function getActiveFeedId(): string {
 function browse(): void {
   currentSkip = 0;
   packages = [];
-  // Only show "Install All Core Symbols" for Microsoft feed
   const isMs = getActiveFeedId() === 'ms-symbols';
   installAllBtn.disabled = false;
   installAllBtn.textContent = 'Install All Core';
   installProgress.classList.remove('active');
   focusIndex = -1;
+  // Clear stale results immediately on feed/filter change
+  render();
   fetchPackages(true);
 }
 
