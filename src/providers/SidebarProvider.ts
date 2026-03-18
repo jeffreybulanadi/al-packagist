@@ -923,16 +923,34 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-keybindingLabel-foreground, var(--vscode-foreground));
     }
 
-    /* ── Install All Core ── */
-    .install-all-bar {
-      padding: 8px 12px;
+    /* ── Action Buttons Row ── */
+    .action-row {
+      display: flex;
+      gap: 4px;
+      padding: 6px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
     }
+    .action-row .install-progress {
+      margin-top: 4px;
+    }
+
+    .setup-btn {
+      flex: 1;
+      padding: 5px 0;
+      font: inherit; font-size: 11px; font-weight: 600;
+      background: #107c10;
+      color: #fff;
+      border: none; border-radius: 3px;
+      cursor: pointer; transition: opacity 0.15s;
+    }
+    .setup-btn:hover { opacity: 0.85; }
+    .setup-btn:disabled { opacity: 0.5; cursor: wait; }
+
     .install-all-btn {
-      width: 100%;
-      padding: 6px 0;
+      flex: 1;
+      padding: 5px 0;
       font: inherit;
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 600;
       background: var(--vscode-button-background, #002050);
       color: var(--vscode-button-foreground, #fff);
@@ -1161,39 +1179,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     .hidden { display: none !important; }
 
-    /* ── Setup Project ── */
-    .setup-bar {
-      padding: 8px 12px;
-      border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
-    }
-    .setup-info {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-      font-size: 11px;
-    }
-    .setup-project-name {
-      font-weight: 600;
-      color: var(--vscode-foreground);
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .setup-dep-count {
-      color: var(--vscode-descriptionForeground);
-      font-size: 10px;
-      flex-shrink: 0;
-    }
-    .setup-btn {
-      width: 100%;
-      padding: 6px 0;
-      font: inherit; font-size: 11.5px; font-weight: 600;
-      background: #107c10;
-      color: #fff;
-      border: none; border-radius: 3px;
-      cursor: pointer; transition: opacity 0.15s;
-    }
-    .setup-btn:hover { opacity: 0.85; }
-    .setup-btn:disabled { opacity: 0.5; cursor: wait; }
+
 
     /* ── Updates Section ── */
     .updates-bar {
@@ -1299,24 +1285,17 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       </select>
     </div>
     <div class="filter-panel" id="filterPanel">
-      <!-- Power features -->
-      <div id="setupBar" class="setup-bar hidden">
-        <div class="setup-info">
-          <span class="setup-project-name" id="setupProjectName"></span>
-          <span class="setup-dep-count" id="setupDepCount"></span>
-        </div>
-        <button class="setup-btn" id="setupBtn">Setup Project</button>
-        <div class="install-progress" id="setupProgress">
-          <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
-          <div class="progress-label" id="setupProgressLabel"></div>
-        </div>
+      <div id="actionRow" class="action-row hidden">
+        <button class="setup-btn hidden" id="setupBtn">Setup Project</button>
+        <button class="install-all-btn" id="installAllBtn">Install All Core</button>
       </div>
-      <div id="installAllBar" class="install-all-bar hidden">
-        <button class="install-all-btn" id="installAllBtn">Install All Core Symbols</button>
-        <div class="install-progress" id="installProgress">
-          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-          <div class="progress-label" id="progressLabel"></div>
-        </div>
+      <div class="install-progress" id="setupProgress">
+        <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
+        <div class="progress-label" id="setupProgressLabel"></div>
+      </div>
+      <div class="install-progress" id="installProgress">
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-label" id="progressLabel"></div>
       </div>
 
       <div id="updatesBar" class="updates-bar hidden">

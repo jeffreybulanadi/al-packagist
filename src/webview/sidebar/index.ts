@@ -36,7 +36,7 @@ const retryBtn = document.getElementById('retryBtn')!;
 const countEl = document.getElementById('count')!;
 const moreEl = document.getElementById('more')!;
 const moreBtn = document.getElementById('moreBtn')!;
-const installAllBar = document.getElementById('installAllBar')!;
+const actionRow = document.getElementById('actionRow')!;
 const installAllBtn = document.getElementById('installAllBtn') as HTMLButtonElement;
 const installProgress = document.getElementById('installProgress')!;
 const progressFill = document.getElementById('progressFill')!;
@@ -45,9 +45,6 @@ const welcomeEl = document.getElementById('welcome')!;
 const skeletonEl = document.getElementById('skeleton')!;
 
 // New: setup project
-const setupBar = document.getElementById('setupBar')!;
-const setupProjectName = document.getElementById('setupProjectName')!;
-const setupDepCount = document.getElementById('setupDepCount')!;
 const setupBtn = document.getElementById('setupBtn') as HTMLButtonElement;
 const setupProgress = document.getElementById('setupProgress')!;
 const setupProgressFill = document.getElementById('setupProgressFill')!;
@@ -196,7 +193,7 @@ function browse(): void {
   // Only show "Install All Core Symbols" for Microsoft feed
   const isMs = getActiveFeedId() === 'ms-symbols';
   installAllBtn.disabled = false;
-  installAllBtn.textContent = 'Install All Core Symbols';
+  installAllBtn.textContent = 'Install All Core';
   installProgress.classList.remove('active');
   focusIndex = -1;
   fetchPackages(true);
@@ -301,13 +298,13 @@ function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
   if (packages.length === 0) {
     emptyMsg.textContent = 'No symbols found for this version / region.';
     show(emptyEl);
-    hide(installAllBar);
+    hide(actionRow);
   } else {
     hide(emptyEl);
     if (!searchInput.value.trim() && getActiveFeedId() === 'ms-symbols') {
-      show(installAllBar);
+      show(actionRow);
     } else {
-      hide(installAllBar);
+      hide(actionRow);
     }
   }
 }
@@ -361,7 +358,7 @@ function onInstallAllProgress(p: {
       progressLabel.textContent = 'Complete!';
       setTimeout(() => { installProgress.classList.remove('active'); }, 3000);
     } else {
-      installAllBtn.textContent = 'Install All Core Symbols';
+      installAllBtn.textContent = 'Install All Core';
       installProgress.classList.remove('active');
     }
   }
@@ -373,14 +370,10 @@ function onAlProjectInfo(p: {
   platform?: string; application?: string; depCount?: number;
 }): void {
   if (p.isALProject && p.appName) {
-    setupProjectName.textContent = p.appName;
-    const depInfo: string[] = [];
-    if (p.platform) { depInfo.push(`platform ${p.platform}`); }
-    if (p.depCount && p.depCount > 0) { depInfo.push(`${p.depCount} deps`); }
-    setupDepCount.textContent = depInfo.join(' · ');
-    show(setupBar);
+    setupBtn.title = `${p.appName}${p.platform ? ' · platform ' + p.platform : ''}${p.depCount ? ' · ' + p.depCount + ' deps' : ''}`;
+    show(setupBtn);
   } else {
-    hide(setupBar);
+    hide(setupBtn);
   }
 }
 
