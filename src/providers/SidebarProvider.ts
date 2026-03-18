@@ -407,13 +407,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       .get<boolean>('includePrerelease', false);
 
     // Resolve "Latest" to actual latest major version from CDN catalog
-    // Without this, NuGet page-fetching may timeout on higher versions and
-    // return an old version (e.g. v17) as the "latest".
     if (!bcVersion) {
       try {
         const catalog = await this.artifactsService.getCatalog();
         if (catalog.majorVersions.length > 0) {
-          bcVersion = String(catalog.majorVersions[0]); // highest major, e.g. "27"
+          bcVersion = String(catalog.majorVersions[0]);
           log(`Install All Core — "Latest" resolved to BC ${bcVersion} via CDN catalog`);
         }
       } catch (err) {
