@@ -542,7 +542,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       const corePackages = await this.nugetService.resolveCorePackages(
         country, bcVersion, prerelease,
         appJsonDeps.length > 0 ? appJsonDeps : undefined,
-        platformVer,
+        appJson.platform,
         appJson.application,
       );
 
