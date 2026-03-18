@@ -26,7 +26,6 @@ const bcVersionSelect = document.getElementById('bcVersionSelect') as HTMLSelect
 const countrySelect = document.getElementById('countrySelect') as HTMLSelectElement;
 const searchInput = document.getElementById('searchInput') as HTMLInputElement;
 const searchWrap = document.getElementById('searchWrap')!;
-const filterToggle = document.getElementById('filterToggle') as HTMLButtonElement;
 const filterPanel = document.getElementById('filterPanel')!;
 const listEl = document.getElementById('packageList')!;
 const emptyEl = document.getElementById('empty')!;
@@ -57,20 +56,11 @@ const updatesBar = document.getElementById('updatesBar')!;
 const updateCount = document.getElementById('updateCount')!;
 const updateAllBtn = document.getElementById('updateAllBtn') as HTMLButtonElement;
 const updatesList = document.getElementById('updatesList')!;
-const checkUpdatesBar = document.getElementById('checkUpdatesBar')!;
-const checkUpdatesBtn = document.getElementById('checkUpdatesBtn') as HTMLButtonElement;
-
 let currentUpdates: UpdateInfo[] = [];
 
 // ─── Init ───
 function init(): void {
-  // Restore filter state
-  const saved = vscode.getState() as { filtersOpen?: boolean; feedId?: string } | null;
-  if (saved?.filtersOpen) {
-    // Only open if user explicitly opened it before
-    filterPanel.classList.add('open');
-    filterToggle.classList.add('active');
-  }
+  const saved = vscode.getState() as { feedId?: string } | null;
 
   // Restore saved feed tab
   const activeFeed = saved?.feedId || 'ms-symbols';
@@ -96,13 +86,6 @@ function init(): void {
     vscode.setState({ ...(vscode.getState() as object || {}), feedId });
     updateFiltersForFeed(feedId);
     browse();
-  });
-
-  // Collapsible filter panel
-  filterToggle.addEventListener('click', () => {
-    const isOpen = filterPanel.classList.toggle('open');
-    filterToggle.classList.toggle('active', isOpen);
-    vscode.setState({ ...(vscode.getState() as object || {}), filtersOpen: isOpen });
   });
 
   bcVersionSelect.addEventListener('change', () => {
@@ -169,13 +152,6 @@ function init(): void {
     });
   });
 
-  // Check for Updates button
-  checkUpdatesBtn.addEventListener('click', () => {
-    checkUpdatesBtn.disabled = true;
-    checkUpdatesBtn.textContent = 'Checking...';
-    vscode.postMessage({ type: 'checkUpdates' });
-  });
-
   // Update All button
   updateAllBtn.addEventListener('click', () => {
     updateAllBtn.textContent = 'Updating...';
@@ -209,8 +185,9 @@ function focusCard(idx: number): void {
 /** Show/hide version & region filters based on the active feed. AppSource has no country variants. */
 function updateFiltersForFeed(feedId: string): void {
   const isAppSource = feedId === 'appsource-symbols';
+  bcVersionSelect.style.display = isAppSource ? 'none' : '';
+  countrySelect.style.display = isAppSource ? 'none' : '';
   filterPanel.style.display = isAppSource ? 'none' : '';
-  filterToggle.style.display = isAppSource ? 'none' : '';
 }
 
 function getActiveFeedId(): string {
@@ -446,8 +423,6 @@ function onSetupProgress(p: {
 // ─── Updates ───
 function onUpdatesAvailable(p: { updates: UpdateInfo[] }): void {
   currentUpdates = p.updates;
-  checkUpdatesBtn.disabled = false;
-  checkUpdatesBtn.textContent = 'Check for Updates';
 
   if (p.updates.length > 0) {
     updateCount.textContent = String(p.updates.length);
@@ -483,20 +458,13 @@ function onUpdatesAvailable(p: { updates: UpdateInfo[] }): void {
       updatesList.appendChild(card);
     }
     show(updatesBar);
-    hide(checkUpdatesBar);
   } else {
     hide(updatesBar);
-    show(checkUpdatesBar);
-    checkUpdatesBtn.textContent = 'All packages up to date';
-    setTimeout(() => { checkUpdatesBtn.textContent = 'Check for Updates'; }, 3000);
   }
 }
 
-function onUpdateCheckProgress(p: { status: string; checked?: number; total?: number }): void {
-  if (p.status === 'checking') {
-    checkUpdatesBtn.disabled = true;
-    checkUpdatesBtn.textContent = `Checking ${p.checked || 0}/${p.total || '?'}...`;
-  }
+function onUpdateCheckProgress(_p: { status: string; checked?: number; total?: number }): void {
+  // Progress is now silent — auto-check runs in background
 }
 
 function shortVersion(v: string): string {

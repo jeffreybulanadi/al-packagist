@@ -78,6 +78,10 @@
         "title": "AL Packagist: Restore All Packages"
       },
       {
+        "command": "alPackagist.checkUpdates",
+        "title": "AL Packagist: Check for Updates"
+      },
+      {
         "command": "alPackagist.refreshInstalled",
         "title": "Refresh",
         "icon": "$(refresh)"

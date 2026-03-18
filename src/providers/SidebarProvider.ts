@@ -63,6 +63,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       case 'ready':
         this.sendAlProjectInfo();
         this.sendCatalogData();
+        // Auto-check for updates once per day
+        this.autoCheckUpdates().catch(err => log(`[autoCheckUpdates] Failed: ${err instanceof Error ? err.message : String(err)}`));
         break;
 
       case 'search':
@@ -618,10 +620,30 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   // ─── Auto-Update Detection ───
 
-  private async handleCheckUpdates(): Promise<void> {
+  private static readonly LAST_UPDATE_CHECK_KEY = 'alPackagist.lastUpdateCheck';
+  private static readonly UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+  /** Run auto-check silently — skips if checked within the last 24 hours. */
+  async autoCheckUpdates(): Promise<void> {
+    const lastCheck = this.context.globalState.get<number>(SidebarProvider.LAST_UPDATE_CHECK_KEY, 0);
+    if (Date.now() - lastCheck < SidebarProvider.UPDATE_CHECK_INTERVAL_MS) {
+      log('[autoCheckUpdates] Skipped — last check was less than 24h ago');
+      return;
+    }
+    log('[autoCheckUpdates] Running daily background update check...');
+    await this.handleCheckUpdates(true);
+  }
+
+  /** Force check from command palette — always runs, shows info message. */
+  async forceCheckUpdates(): Promise<void> {
+    log('[forceCheckUpdates] Manual check triggered via command');
+    await this.handleCheckUpdates(false);
+  }
+
+  private async handleCheckUpdates(silent = false): Promise<void> {
     const manifest = this.installService.getInstalledManifest();
     if (manifest.length === 0) {
-      vscode.window.showInformationMessage('No installed packages found. Install some packages first.');
+      if (!silent) { vscode.window.showInformationMessage('No installed packages found. Install some packages first.'); }
       this.view?.webview.postMessage({
         type: 'updatesAvailable', payload: { updates: [] },
       });
@@ -660,9 +682,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
 
     log(`Update check complete: ${updates.length} updates available`);
+    await this.context.globalState.update(SidebarProvider.LAST_UPDATE_CHECK_KEY, Date.now());
     this.view?.webview.postMessage({
       type: 'updatesAvailable', payload: { updates },
     });
+
+    if (!silent && updates.length === 0) {
+      vscode.window.showInformationMessage('All packages are up to date!');
+    }
   }
 
   private isNewerVersion(latest: string, installed: string): boolean {
@@ -835,30 +862,17 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
     .search-wrap.busy .search-spinner { display: block; }
 
-    .filter-toggle {
-      padding: 4px 7px;
-      background: transparent;
-      color: var(--vscode-descriptionForeground);
-      border: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.3));
-      cursor: pointer;
-      font-size: 13px;
-      line-height: 1;
+    .inline-select {
       flex-shrink: 0;
-      transition: background 0.1s, color 0.1s;
-    }
-    .filter-toggle:hover { background: var(--vscode-list-hoverBackground); }
-    .filter-toggle.active {
-      background: var(--vscode-button-background, #002050);
-      color: var(--vscode-button-foreground, #fff);
-      border-color: transparent;
+      width: auto;
+      max-width: 90px;
     }
 
     .filter-panel {
-      display: none;
+      display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    .filter-panel.open { display: flex; }
 
     .filter-action {
       margin-top: 4px;
@@ -866,13 +880,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       border-top: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.12));
     }
 
-    .filter-row {
-      display: flex;
-      gap: 4px;
-    }
-
     select {
-      flex: 1;
       min-width: 0;
       padding: 4px 6px;
       background: var(--vscode-dropdown-background, var(--vscode-input-background));
@@ -884,15 +892,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       cursor: pointer;
     }
     select:focus { border-color: var(--vscode-focusBorder, #002050); }
-
-    .filter-label {
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-      color: var(--vscode-descriptionForeground);
-      opacity: 0.7;
-      padding: 2px 0 1px;
-    }
 
     /* ── Welcome State ── */
     .welcome {
@@ -1203,20 +1202,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font-size: 11px;
       font-weight: 600;
     }
-    .check-updates-btn {
-      width: 100%;
-      padding: 4px 0;
-      font: inherit; font-size: 10.5px; font-weight: 500;
-      background: transparent;
-      color: var(--vscode-textLink-foreground, #0078D4);
-      border: 1px solid var(--vscode-textLink-foreground, #0078D4);
-      cursor: pointer;
-    }
-    .check-updates-btn:hover {
-      background: var(--vscode-textLink-foreground, #0078D4);
-      color: #fff;
-    }
-    .check-updates-btn:disabled { opacity: 0.5; cursor: wait; }
+
     .update-all-btn {
       padding: 2px 8px;
       font: inherit; font-size: 10px; font-weight: 500;
@@ -1299,19 +1285,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         <input type="text" class="search-input" id="searchInput" placeholder="Search symbols..." />
         <div class="search-spinner"></div>
       </div>
-      <button class="filter-toggle" id="filterToggle" title="Show filters">⚙</button>
+      <select id="bcVersionSelect" class="inline-select">
+        <option value="latest">Loading...</option>
+      </select>
+      <select id="countrySelect" class="inline-select">
+        <option value="w1">Loading...</option>
+      </select>
     </div>
     <div class="filter-panel" id="filterPanel">
-      <div class="filter-label">Version & Region</div>
-      <div class="filter-row">
-        <select id="bcVersionSelect">
-          <option value="latest">Loading versions...</option>
-        </select>
-        <select id="countrySelect">
-          <option value="w1">Loading...</option>
-        </select>
-      </div>
-      <!-- Power features tucked in filter panel -->
+      <!-- Power features -->
       <div id="setupBar" class="setup-bar hidden">
         <div class="setup-info">
           <span class="setup-project-name" id="setupProjectName"></span>
@@ -1330,9 +1312,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           <div class="progress-label" id="progressLabel"></div>
         </div>
       </div>
-      <div id="checkUpdatesBar" class="filter-action">
-        <button class="check-updates-btn" id="checkUpdatesBtn">Check for Updates</button>
-      </div>
+
       <div id="updatesBar" class="updates-bar hidden">
         <div class="updates-header" id="updatesHeader">
           <span>Updates Available (<span id="updateCount">0</span>)</span>

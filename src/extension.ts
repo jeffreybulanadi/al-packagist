@@ -122,6 +122,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('alPackagist.restorePackages', async () => {
       await restorePackages(nugetService, alProjectService, installService, artifactsService, installedProvider, statusBar);
     }),
+
+    // ─── Check for Updates Command ───
+    vscode.commands.registerCommand('alPackagist.checkUpdates', async () => {
+      await sidebarProvider.forceCheckUpdates();
+    }),
   );
 
   log('Activated successfully.');
