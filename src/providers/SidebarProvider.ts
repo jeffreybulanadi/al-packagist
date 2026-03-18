@@ -839,6 +839,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       background: var(--vscode-input-background);
       color: var(--vscode-input-foreground);
       border: 1px solid var(--vscode-input-border, transparent);
+      border-radius: 3px;
       font: inherit;
       font-size: 12px;
       outline: none;
@@ -886,6 +887,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       background: var(--vscode-dropdown-background, var(--vscode-input-background));
       color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
       border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, transparent));
+      border-radius: 3px;
       font: inherit;
       font-size: 11px;
       outline: none;
@@ -945,7 +947,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font-weight: 600;
       background: var(--vscode-button-background, #002050);
       color: var(--vscode-button-foreground, #fff);
-      border: none;
+      border: none; border-radius: 3px;
       cursor: pointer;
       transition: opacity 0.15s;
     }
@@ -1031,6 +1033,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .pkg-country {
       font-size: 9px;
       padding: 0 4px;
+      border-radius: 2px;
       background: var(--vscode-badge-background, rgba(128,128,128,0.2));
       color: var(--vscode-badge-foreground, var(--vscode-descriptionForeground));
       white-space: nowrap;
@@ -1040,6 +1043,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .pkg-badge {
       font-size: 9px;
       padding: 0 5px;
+      border-radius: 2px;
       white-space: nowrap;
       line-height: 1.6;
     }
@@ -1055,13 +1059,23 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       margin-top: 2px;
     }
 
+    .pkg-desc {
+      font-size: 10.5px;
+      color: var(--vscode-descriptionForeground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 1px;
+      opacity: 0.75;
+    }
+
     .pkg-id {
       font-size: 10px;
       color: var(--vscode-descriptionForeground);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      opacity: 0.55;
+      opacity: 0.65;
       flex: 1;
       min-width: 0;
     }
@@ -1071,6 +1085,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font-size: 10.5px;
       font-weight: 500;
       border: none;
+      border-radius: 3px;
       cursor: pointer;
       background: var(--vscode-button-background, #002050);
       color: var(--vscode-button-foreground, #fff);
@@ -1130,12 +1145,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .more-area { padding: 6px 12px 12px; }
     .more-btn {
       width: 100%; padding: 4px 0;
-      background: transparent;
-      color: var(--vscode-textLink-foreground, #0078D4);
-      border: 1px solid var(--vscode-textLink-foreground, #0078D4);
+      background: var(--vscode-button-secondaryBackground, transparent);
+      color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+      border: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.3));
+      border-radius: 3px;
       font: inherit; font-size: 11px; cursor: pointer;
+      transition: background 0.1s;
     }
-    .more-btn:hover { background: var(--vscode-textLink-foreground, #0078D4); color: #fff; }
+    .more-btn:hover { background: var(--vscode-list-hoverBackground); }
 
     .error-box {
       padding: 14px 16px;
@@ -1149,7 +1166,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font: inherit; font-size: 11px; font-weight: 500;
       background: var(--vscode-button-background, #002050);
       color: var(--vscode-button-foreground, #fff);
-      border: none; cursor: pointer;
+      border: none; border-radius: 3px; cursor: pointer;
     }
     .retry-btn:hover { opacity: 0.85; }
 
@@ -1183,7 +1200,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font: inherit; font-size: 11.5px; font-weight: 600;
       background: #107c10;
       color: #fff;
-      border: none;
+      border: none; border-radius: 3px;
       cursor: pointer; transition: opacity 0.15s;
     }
     .setup-btn:hover { opacity: 0.85; }
@@ -1208,7 +1225,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font: inherit; font-size: 10px; font-weight: 500;
       background: var(--vscode-button-background, #002050);
       color: var(--vscode-button-foreground, #fff);
-      border: none; cursor: pointer;
+      border: none; border-radius: 3px; cursor: pointer;
     }
     .update-all-btn:hover { opacity: 0.85; }
     .update-card {
@@ -1236,7 +1253,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font: inherit; font-size: 9.5px;
       background: var(--vscode-button-background, #002050);
       color: var(--vscode-button-foreground, #fff);
-      border: none; cursor: pointer; flex-shrink: 0;
+      border: none; border-radius: 3px; cursor: pointer; flex-shrink: 0;
     }
     .update-btn:hover { opacity: 0.85; }
 
@@ -1285,10 +1302,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         <input type="text" class="search-input" id="searchInput" placeholder="Search symbols..." />
         <div class="search-spinner"></div>
       </div>
-      <select id="bcVersionSelect" class="inline-select">
+      <select id="bcVersionSelect" class="inline-select" title="BC Version">
         <option value="latest">Loading...</option>
       </select>
-      <select id="countrySelect" class="inline-select">
+      <select id="countrySelect" class="inline-select" title="Region">
         <option value="w1">Loading...</option>
       </select>
     </div>
@@ -1344,7 +1361,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     <button class="retry-btn" id="retryBtn">Retry</button>
   </div>
 
-  <div id="empty" class="state hidden">No packages found.</div>
+  <div id="empty" class="state hidden">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.4"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <span id="emptyMsg">No packages found.</span>
+  </div>
 
   <div id="count" class="count-bar hidden"></div>
   <div id="packageList" class="pkg-list" tabindex="0"></div>

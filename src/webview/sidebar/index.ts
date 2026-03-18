@@ -29,6 +29,7 @@ const searchWrap = document.getElementById('searchWrap')!;
 const filterPanel = document.getElementById('filterPanel')!;
 const listEl = document.getElementById('packageList')!;
 const emptyEl = document.getElementById('empty')!;
+const emptyMsg = document.getElementById('emptyMsg')!;
 const errorEl = document.getElementById('error')!;
 const errorMsg = document.getElementById('errorMsg')!;
 const retryBtn = document.getElementById('retryBtn')!;
@@ -304,7 +305,7 @@ function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
   render();
   hide(errorEl);
   if (packages.length === 0) {
-    emptyEl.textContent = 'No symbols found for this version / country.';
+    emptyMsg.textContent = 'No symbols found for this version / region.';
     show(emptyEl);
     hide(installAllBar);
   } else {
@@ -560,7 +561,16 @@ function render(): void {
     row.appendChild(name);
     row.appendChild(meta);
 
-    // Row 2: package ID + install button
+    // Row 2: description snippet
+    if (pkg.description) {
+      const desc = document.createElement('div');
+      desc.className = 'pkg-desc';
+      desc.textContent = pkg.description;
+      desc.title = pkg.description;
+      card.appendChild(desc);
+    }
+
+    // Row 3: package ID + install button
     const sub = document.createElement('div');
     sub.className = 'pkg-sub';
 
