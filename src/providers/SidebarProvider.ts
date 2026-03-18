@@ -813,7 +813,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .search-row {
       display: flex;
       gap: 4px;
-      margin-bottom: 6px;
     }
 
     .search-wrap {
@@ -926,13 +925,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     /* ── Action Buttons Row ── */
     .action-row {
       display: flex;
+      flex-wrap: wrap;
       gap: 4px;
       padding: 6px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
       justify-content: flex-end;
     }
     .action-row .install-progress {
-      margin-top: 4px;
+      width: 100%;
     }
 
     .setup-btn {
@@ -1287,14 +1287,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       <div id="actionRow" class="action-row hidden">
         <button class="setup-btn hidden" id="setupBtn">Setup Project</button>
         <button class="install-all-btn" id="installAllBtn">Install All Core</button>
-      </div>
-      <div class="install-progress" id="setupProgress">
-        <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
-        <div class="progress-label" id="setupProgressLabel"></div>
-      </div>
-      <div class="install-progress" id="installProgress">
-        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-        <div class="progress-label" id="progressLabel"></div>
+        <div class="install-progress" id="setupProgress">
+          <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
+          <div class="progress-label" id="setupProgressLabel"></div>
+        </div>
+        <div class="install-progress" id="installProgress">
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-label" id="progressLabel"></div>
+        </div>
       </div>
 
       <div id="updatesBar" class="updates-bar hidden">
