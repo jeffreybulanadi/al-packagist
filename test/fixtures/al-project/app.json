@@ -1,0 +1,24 @@
+{
+  "id": "e2e-test-00000000-0000-0000-0000-000000000001",
+  "name": "E2E Test App",
+  "publisher": "TestPublisher",
+  "version": "1.0.0.0",
+  "platform": "25.0.0.0",
+  "application": "25.0.0.0",
+  "runtime": "14.0",
+  "target": "Cloud",
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "publisher": "Microsoft",
+      "name": "System Application",
+      "version": "25.0.0.0"
+    },
+    {
+      "id": "437dbf0e-84ff-417a-965d-ed2bb9650972",
+      "publisher": "Microsoft",
+      "name": "Base Application",
+      "version": "25.0.0.0"
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "name": "al-packagist",
+  "displayName": "AL Packagist",
+  "description": "Package browser for Business Central AL projects. Search symbol feeds, see what your project needs, and install with one click.",
+  "version": "0.1.5",
+  "icon": "resources/icon.png",
+  "publisher": "learnbeyondbc",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "business central",
+    "al",
+    "nuget",
+    "dynamics 365",
+    "symbols",
+    "packages",
+    "bc",
+    "d365",
+    "al language",
+    "package manager",
+    "symbol packages",
+    "dependencies"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/learnbeyondbc/ALPackagist"
+  },
+  "activationEvents": [
+    "workspaceContains:app.json"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "al-packagist",
+          "title": "AL Packagist",
+          "icon": "resources/mono.svg"
+        }
+      ]
+    },
+    "views": {
+      "al-packagist": [
+        {
+          "type": "webview",
+          "id": "alPackagist.sidebar",
+          "name": "Package Browser"
+        },
+        {
+          "id": "alPackagist.installedPackages",
+          "name": "Installed Packages"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "alPackagist.openBrowser",
+        "title": "AL Packagist: Open Package Browser",
+        "icon": "$(window)"
+      },
+      {
+        "command": "alPackagist.refreshPackages",
+        "title": "AL Packagist: Refresh Packages"
+      },
+      {
+        "command": "alPackagist.searchPackages",
+        "title": "AL Packagist: Search Packages"
+      },
+      {
+        "command": "alPackagist.restorePackages",
+        "title": "AL Packagist: Restore All Packages"
+      },
+      {
+        "command": "alPackagist.refreshInstalled",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "alPackagist.uninstallPackage",
+        "title": "Remove",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "alPackagist.revealPackage",
+        "title": "Reveal in File Explorer",
+        "icon": "$(folder-opened)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "alPackagist.refreshInstalled",
+          "when": "view == alPackagist.installedPackages",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "alPackagist.uninstallPackage",
+          "when": "viewItem == installedPackage",
+          "group": "inline"
+        },
+        {
+          "command": "alPackagist.revealPackage",
+          "when": "viewItem == installedPackage"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AL Packagist",
+      "properties": {
+        "alPackagist.customFeedUrl": {
+          "type": "string",
+          "default": "",
+          "description": "A custom NuGet V3 feed URL. Leave empty to use the built-in feeds."
+        },
+        "alPackagist.customFeeds": {
+          "type": "array",
+          "default": [],
+          "description": "Additional package feeds (NuGet V3). Each entry needs a name and a service index URL.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Display name for the feed"
+              },
+              "url": {
+                "type": "string",
+                "description": "NuGet V3 service index URL (e.g., https://pkgs.dev.azure.com/org/_packaging/feed/nuget/v3/index.json)"
+              }
+            },
+            "required": [
+              "name",
+              "url"
+            ]
+          }
+        },
+        "alPackagist.includePrerelease": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show prerelease package versions in search results."
+        },
+        "alPackagist.defaultCountry": {
+          "type": "string",
+          "default": "w1",
+          "description": "Country/region to select by default when browsing (e.g. w1, us, gb, de)."
+        },
+        "alPackagist.packagesFolder": {
+          "type": "string",
+          "default": ".alpackages",
+          "description": "Folder where downloaded packages are stored, relative to the workspace root."
+        },
+        "alPackagist.autoRestoreOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check for missing dependencies when you open an AL project and offer to restore them."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "node esbuild.js --production",
+    "watch": "node esbuild.js --watch",
+    "lint": "eslint src --ext ts",
+    "package": "vsce package",
+    "pretest:e2e": "npm run build && tsc -p tsconfig.test.json",
+    "test:e2e": "extest setup-and-run \"out/test/e2e/*.test.js\" -r ./test/fixtures/al-project/",
+    "pretest:integration": "npm run build && tsc -p tsconfig.test.json",
+    "test:integration": "node out/test/integration/runTest.js",
+    "test": "npm run test:integration && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.7",
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "@vscode/test-electron": "^2.5.2",
+    "chai": "^4.5.0",
+    "esbuild": "^0.20.0",
+    "eslint": "^8.56.0",
+    "glob": "^13.0.6",
+    "mocha": "^11.7.5",
+    "typescript": "^5.3.0",
+    "vscode-extension-tester": "^8.23.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  }
+}

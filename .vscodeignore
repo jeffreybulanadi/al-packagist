@@ -1,0 +1,16 @@
+.vscode/**
+src/**
+node_modules/**
+tsconfig.json
+tsconfig.webview.json
+tsconfig.test.json
+esbuild.js
+.eslintrc.json
+**/*.map
+**/*.ts
+BC-Fluent-Design-Reference.md
+media/**
+.git/**
+.github/**
+test/**
+out/**
