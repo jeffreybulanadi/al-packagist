@@ -929,14 +929,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       gap: 4px;
       padding: 6px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
+      justify-content: flex-end;
     }
     .action-row .install-progress {
       margin-top: 4px;
     }
 
     .setup-btn {
-      flex: 1;
-      padding: 5px 0;
+      padding: 5px 10px;
       font: inherit; font-size: 11px; font-weight: 600;
       background: #107c10;
       color: #fff;
@@ -947,8 +947,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .setup-btn:disabled { opacity: 0.5; cursor: wait; }
 
     .install-all-btn {
-      flex: 1;
-      padding: 5px 0;
+      padding: 5px 10px;
       font: inherit;
       font-size: 11px;
       font-weight: 600;
