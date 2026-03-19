@@ -608,7 +608,10 @@ function render(): void {
   }
 
   if (packages.length > 0) {
-    countEl.textContent = `${packages.length} of ${totalHits} packages`;
+    // Only show "X of Y" when there are genuinely more pages to load
+    countEl.textContent = packages.length < totalHits
+      ? `Showing ${packages.length} of ${totalHits}`
+      : `${packages.length} packages`;
     show(countEl);
   } else { hide(countEl); }
 
