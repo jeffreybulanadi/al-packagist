@@ -101,7 +101,7 @@ function init(): void {
     searchWrap.classList.add('expanded');
   });
   searchInput.addEventListener('blur', () => {
-    if (!searchInput.value.trim()) {
+    if (!searchInput.value.trim() && !searchWrap.classList.contains('locked')) {
       searchWrap.classList.remove('expanded');
     }
   });
@@ -194,6 +194,18 @@ function updateFiltersForFeed(feedId: string): void {
   bcVersionSelect.style.display = isAppSource ? 'none' : '';
   countrySelect.style.display = isAppSource ? 'none' : '';
   filterPanel.style.display = isAppSource ? 'none' : '';
+
+  // AppSource: lock search bar to full-width (no collapse)
+  if (isAppSource) {
+    searchWrap.classList.add('expanded', 'locked');
+    searchInput.placeholder = 'Search AppSource symbols...';
+  } else {
+    searchWrap.classList.remove('locked');
+    if (!searchInput.value.trim() && document.activeElement !== searchInput) {
+      searchWrap.classList.remove('expanded');
+    }
+    searchInput.placeholder = 'Search symbols...';
+  }
 }
 
 function getActiveFeedId(): string {
@@ -310,13 +322,17 @@ function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
   totalHits = p.totalHits;
   render();
   hide(errorEl);
+  const feedId = getActiveFeedId();
+  const isMs = feedId === 'ms-symbols';
   if (packages.length === 0) {
-    emptyMsg.textContent = 'No symbols found for this version / region.';
+    emptyMsg.textContent = isMs
+      ? 'No symbols found for this version / region.'
+      : 'Search for ISV / partner symbols on AppSource.';
     show(emptyEl);
     hide(actionRow);
   } else {
     hide(emptyEl);
-    if (!searchInput.value.trim() && getActiveFeedId() === 'ms-symbols') {
+    if (!searchInput.value.trim() && isMs) {
       show(actionRow);
     } else {
       hide(actionRow);

@@ -833,6 +833,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       width: auto;
       z-index: 10;
     }
+    .search-wrap.locked {
+      position: relative;
+      width: auto;
+      flex: 1;
+      z-index: 1;
+    }
 
     .search-icon {
       position: absolute;
