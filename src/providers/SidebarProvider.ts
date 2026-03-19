@@ -868,13 +868,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
     .search-wrap:not(.expanded) .search-input {
       color: transparent;
-      background: transparent;
-      border-color: transparent;
+      background: var(--vscode-input-background);
+      border-color: var(--vscode-input-border, rgba(128,128,128,0.3));
     }
     .search-wrap:not(.expanded) .search-input::placeholder { color: transparent; }
     .search-wrap:not(.expanded):hover .search-input {
-      background: var(--vscode-input-background);
-      border-color: var(--vscode-input-border, rgba(128,128,128,0.3));
+      border-color: var(--vscode-focusBorder, #002050);
     }
     .search-wrap.expanded .search-input { cursor: text; }
     .search-input:focus { border-color: var(--vscode-focusBorder, #002050); }
