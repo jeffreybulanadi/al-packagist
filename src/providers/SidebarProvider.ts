@@ -44,6 +44,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       ],
     };
 
+    webviewView.options = { retainContextWhenHidden: true };
+
     webviewView.webview.html = this.getHtml(webviewView.webview);
 
     webviewView.webview.onDidReceiveMessage(
