@@ -2,7 +2,7 @@
   "name": "al-packagist",
   "displayName": "AL Packagist",
   "description": "Package browser for Business Central AL projects. Search symbol feeds, see what your project needs, and install with one click.",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "icon": "resources/icon.png",
   "publisher": "learnbeyondbc",
   "license": "MIT",
