@@ -96,6 +96,20 @@ function init(): void {
   });
   countrySelect.addEventListener('change', browse);
 
+  // Expanding search bar
+  searchInput.addEventListener('focus', () => {
+    searchWrap.classList.add('expanded');
+  });
+  searchInput.addEventListener('blur', () => {
+    if (!searchInput.value.trim()) {
+      searchWrap.classList.remove('expanded');
+    }
+  });
+  // Click anywhere on collapsed wrap to focus input
+  searchWrap.addEventListener('click', () => {
+    searchInput.focus();
+  });
+
   searchInput.addEventListener('input', () => {
     if (debounce) { clearTimeout(debounce); }
     searchWrap.classList.add('busy');

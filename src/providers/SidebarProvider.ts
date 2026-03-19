@@ -813,17 +813,37 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .search-row {
       display: flex;
       gap: 4px;
+      align-items: center;
     }
 
     .search-wrap {
-      flex: 1;
       position: relative;
       min-width: 0;
+      width: 30px;
+      transition: width 0.25s ease;
     }
+    .search-wrap:hover,
+    .search-wrap.expanded {
+      flex: 1;
+      width: auto;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 7px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px; height: 14px;
+      color: var(--vscode-descriptionForeground);
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.15s;
+    }
+    .search-wrap.expanded .search-icon { opacity: 0.4; }
 
     .search-input {
       width: 100%;
-      padding: 5px 28px 5px 8px;
+      padding: 5px 28px 5px 26px;
       background: var(--vscode-input-background);
       color: var(--vscode-input-foreground);
       border: 1px solid var(--vscode-input-border, transparent);
@@ -831,8 +851,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font: inherit;
       font-size: 12px;
       outline: none;
+      cursor: pointer;
       transition: border-color 0.15s;
     }
+    .search-wrap:not(.expanded) .search-input {
+      text-overflow: clip;
+      color: transparent;
+    }
+    .search-wrap:not(.expanded) .search-input::placeholder { color: transparent; }
+    .search-wrap.expanded .search-input { cursor: text; }
     .search-input:focus { border-color: var(--vscode-focusBorder, #002050); }
     .search-input::placeholder { color: var(--vscode-input-placeholderForeground); }
     .search-input.searching { border-color: var(--vscode-progressBar-background, #0078D4); }
@@ -1273,6 +1300,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   <div class="toolbar">
     <div class="search-row">
       <div class="search-wrap" id="searchWrap">
+        <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="6.5" r="5"/><line x1="10" y1="10" x2="14.5" y2="14.5"/></svg>
         <input type="text" class="search-input" id="searchInput" placeholder="Search symbols..." />
         <div class="search-spinner"></div>
       </div>
