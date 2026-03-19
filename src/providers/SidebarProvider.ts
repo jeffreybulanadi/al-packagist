@@ -814,17 +814,16 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     .search-row {
       display: flex;
-      gap: 6px;
+      gap: 4px;
       align-items: center;
       position: relative;
     }
 
     .search-wrap {
       position: relative;
-      width: 30px;
+      width: 28px;
       height: 28px;
       flex-shrink: 0;
-      margin-right: 4px;
       z-index: 1;
     }
     .search-wrap.expanded {
