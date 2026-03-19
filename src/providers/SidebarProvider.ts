@@ -245,6 +245,17 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         return summary;
       });
 
+      // Defense-in-depth: ensure version matches what was requested
+      const reqVersion = payload.bcVersion;
+      if (reqVersion && reqVersion !== 'latest') {
+        const prefix = `${reqVersion}.`;
+        const before = packages.length;
+        packages = packages.filter(p => p.version.startsWith(prefix));
+        if (packages.length !== before) {
+          log(`[handleSearch] Version safety filter removed ${before - packages.length} mismatched packages (wanted v${reqVersion})`);
+        }
+      }
+
       // Defense-in-depth: ensure country filter matches what was requested
       if (reqCountry && reqCountry !== 'all') {
         const isW1 = reqCountry === 'w1';
