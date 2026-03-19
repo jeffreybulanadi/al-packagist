@@ -1303,7 +1303,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           <div class="search-spinner"></div>
         </div>
         <button class="setup-btn hidden" id="setupBtn">Setup Project</button>
-        <button class="install-all-btn hidden" id="installAllBtn">Install All Core</button>
+        <button class="install-all-btn" id="installAllBtn" style="display:none">Install All Core</button>
         <div class="install-progress" id="setupProgress">
           <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
           <div class="progress-label" id="setupProgressLabel"></div>
