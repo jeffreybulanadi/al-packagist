@@ -1121,6 +1121,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .install-btn.installed {
       background: #107c10;
       cursor: default;
+      padding: 2px 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .install-btn.installing {
       background: var(--vscode-button-secondaryBackground, #3a3d41);

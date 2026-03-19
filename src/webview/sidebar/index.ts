@@ -95,6 +95,15 @@ function init(): void {
   });
   countrySelect.addEventListener('change', browse);
 
+  // Ctrl+F / Cmd+F to focus search
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
+  });
+
   searchInput.addEventListener('input', () => {
     if (debounce) { clearTimeout(debounce); }
     searchWrap.classList.add('busy');
@@ -578,11 +587,12 @@ function render(): void {
     installBtn.dataset.pkgVersion = pkg.version;
 
     if (pkg.isInstalled) {
-      installBtn.textContent = 'Installed';
+      installBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
       installBtn.classList.add('installed');
+      installBtn.title = 'Already installed';
       installBtn.disabled = true;
     } else if (installingIds.has(pkg.id)) {
-      installBtn.textContent = 'Installing...';
+      installBtn.textContent = '...';
       installBtn.classList.add('installing');
       installBtn.disabled = true;
     } else {
