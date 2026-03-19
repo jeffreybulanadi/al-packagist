@@ -814,18 +814,21 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       display: flex;
       gap: 4px;
       align-items: center;
+      position: relative;
     }
 
     .search-wrap {
       position: relative;
-      min-width: 0;
       width: 30px;
-      transition: width 0.25s ease;
+      height: 28px;
+      flex-shrink: 0;
+      z-index: 1;
     }
-    .search-wrap:hover,
     .search-wrap.expanded {
-      flex: 1;
+      position: absolute;
+      left: 0; right: 0;
       width: auto;
+      z-index: 10;
     }
 
     .search-icon {
@@ -836,13 +839,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       width: 14px; height: 14px;
       color: var(--vscode-descriptionForeground);
       pointer-events: none;
-      opacity: 1;
       transition: opacity 0.15s;
     }
     .search-wrap.expanded .search-icon { opacity: 0.4; }
 
     .search-input {
       width: 100%;
+      height: 100%;
       padding: 5px 28px 5px 26px;
       background: var(--vscode-input-background);
       color: var(--vscode-input-foreground);
@@ -855,7 +858,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       transition: border-color 0.15s;
     }
     .search-wrap:not(.expanded) .search-input {
-      text-overflow: clip;
       color: transparent;
     }
     .search-wrap:not(.expanded) .search-input::placeholder { color: transparent; }
@@ -879,9 +881,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     .search-wrap.busy .search-spinner { display: block; }
 
     .inline-select {
-      flex-shrink: 0;
-      width: auto;
-      max-width: 90px;
+      flex: 1;
+      min-width: 0;
     }
 
     .filter-panel {
