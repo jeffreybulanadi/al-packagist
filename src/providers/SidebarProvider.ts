@@ -821,22 +821,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     .search-wrap {
       position: relative;
-      width: 28px;
-      height: 28px;
-      flex-shrink: 0;
-      z-index: 1;
-    }
-    .search-wrap.expanded {
-      position: absolute;
-      left: 0; right: 0;
-      width: auto;
-      z-index: 10;
-    }
-    .search-wrap.locked {
-      position: relative;
-      width: auto;
       flex: 1;
-      z-index: 1;
+      height: 28px;
+      min-width: 0;
     }
 
     .search-icon {
@@ -847,9 +834,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       width: 14px; height: 14px;
       color: var(--vscode-descriptionForeground);
       pointer-events: none;
-      transition: opacity 0.15s;
+      opacity: 0.4;
     }
-    .search-wrap.expanded .search-icon { opacity: 0.4; }
 
     .search-input {
       width: 100%;
@@ -862,19 +848,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       font: inherit;
       font-size: 12px;
       outline: none;
-      cursor: pointer;
+      cursor: text;
       transition: border-color 0.15s;
     }
-    .search-wrap:not(.expanded) .search-input {
-      color: transparent;
-      background: var(--vscode-input-background);
-      border-color: var(--vscode-input-border, rgba(128,128,128,0.3));
-    }
-    .search-wrap:not(.expanded) .search-input::placeholder { color: transparent; }
-    .search-wrap:not(.expanded):hover .search-input {
-      border-color: var(--vscode-focusBorder, #002050);
-    }
-    .search-wrap.expanded .search-input { cursor: text; }
     .search-input:focus { border-color: var(--vscode-focusBorder, #002050); }
     .search-input::placeholder { color: var(--vscode-input-placeholderForeground); }
     .search-input.searching { border-color: var(--vscode-progressBar-background, #0078D4); }
@@ -968,9 +944,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
-      padding: 6px 12px;
-      border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
-      justify-content: flex-end;
+      margin-top: 6px;
+      align-items: center;
     }
     .action-row .install-progress {
       width: 100%;
@@ -1312,12 +1287,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     ${this.getCustomFeedTabs()}
   </div>
   <div class="toolbar">
-    <div class="search-row">
-      <div class="search-wrap" id="searchWrap">
-        <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="6.5" r="5"/><line x1="10" y1="10" x2="14.5" y2="14.5"/></svg>
-        <input type="text" class="search-input" id="searchInput" placeholder="Search symbols..." />
-        <div class="search-spinner"></div>
-      </div>
+    <div class="search-row" id="searchRow">
       <select id="bcVersionSelect" class="inline-select" title="BC Version">
         <option value="latest">Loading...</option>
       </select>
@@ -1326,9 +1296,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       </select>
     </div>
     <div class="filter-panel" id="filterPanel">
-      <div id="actionRow" class="action-row hidden">
+      <div id="actionRow" class="action-row">
+        <div class="search-wrap" id="searchWrap">
+          <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="6.5" r="5"/><line x1="10" y1="10" x2="14.5" y2="14.5"/></svg>
+          <input type="text" class="search-input" id="searchInput" placeholder="Search symbols..." />
+          <div class="search-spinner"></div>
+        </div>
         <button class="setup-btn hidden" id="setupBtn">Setup Project</button>
-        <button class="install-all-btn" id="installAllBtn">Install All Core</button>
+        <button class="install-all-btn hidden" id="installAllBtn">Install All Core</button>
         <div class="install-progress" id="setupProgress">
           <div class="progress-track"><div class="progress-fill" id="setupProgressFill"></div></div>
           <div class="progress-label" id="setupProgressLabel"></div>

@@ -26,7 +26,6 @@ const bcVersionSelect = document.getElementById('bcVersionSelect') as HTMLSelect
 const countrySelect = document.getElementById('countrySelect') as HTMLSelectElement;
 const searchInput = document.getElementById('searchInput') as HTMLInputElement;
 const searchWrap = document.getElementById('searchWrap')!;
-const filterPanel = document.getElementById('filterPanel')!;
 const listEl = document.getElementById('packageList')!;
 const emptyEl = document.getElementById('empty')!;
 const emptyMsg = document.getElementById('emptyMsg')!;
@@ -95,20 +94,6 @@ function init(): void {
     browse();
   });
   countrySelect.addEventListener('change', browse);
-
-  // Expanding search bar
-  searchInput.addEventListener('focus', () => {
-    searchWrap.classList.add('expanded');
-  });
-  searchInput.addEventListener('blur', () => {
-    if (!searchInput.value.trim() && !searchWrap.classList.contains('locked')) {
-      searchWrap.classList.remove('expanded');
-    }
-  });
-  // Click anywhere on collapsed wrap to focus input
-  searchWrap.addEventListener('click', () => {
-    searchInput.focus();
-  });
 
   searchInput.addEventListener('input', () => {
     if (debounce) { clearTimeout(debounce); }
@@ -191,21 +176,15 @@ function focusCard(idx: number): void {
 /** Show/hide version & region filters based on the active feed. AppSource has no country variants. */
 function updateFiltersForFeed(feedId: string): void {
   const isAppSource = feedId === 'appsource-symbols';
+  const isMs = feedId === 'ms-symbols';
   bcVersionSelect.style.display = isAppSource ? 'none' : '';
   countrySelect.style.display = isAppSource ? 'none' : '';
-  filterPanel.style.display = isAppSource ? 'none' : '';
-
-  // AppSource: lock search bar to full-width (no collapse)
-  if (isAppSource) {
-    searchWrap.classList.add('expanded', 'locked');
-    searchInput.placeholder = 'Search AppSource symbols...';
-  } else {
-    searchWrap.classList.remove('locked');
-    if (!searchInput.value.trim() && document.activeElement !== searchInput) {
-      searchWrap.classList.remove('expanded');
-    }
-    searchInput.placeholder = 'Search symbols...';
-  }
+  // Hide version/region row entirely on AppSource
+  (document.getElementById('searchRow') as HTMLElement).style.display = isAppSource ? 'none' : '';
+  // Show action buttons only on Microsoft feed
+  setupBtn.style.display = isMs ? '' : 'none';
+  installAllBtn.style.display = isMs ? '' : 'none';
+  searchInput.placeholder = isAppSource ? 'Search AppSource symbols...' : 'Search symbols...';
 }
 
 function getActiveFeedId(): string {
@@ -216,12 +195,10 @@ function getActiveFeedId(): string {
 function browse(): void {
   currentSkip = 0;
   packages = [];
-  const isMs = getActiveFeedId() === 'ms-symbols';
   installAllBtn.disabled = false;
   installAllBtn.textContent = 'Install All Core';
   installProgress.classList.remove('active');
   focusIndex = -1;
-  // Clear stale results immediately on feed/filter change
   render();
   fetchPackages(true);
 }
@@ -329,15 +306,13 @@ function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
       ? 'No symbols found for this version / region.'
       : 'Search for ISV / partner symbols on AppSource.';
     show(emptyEl);
-    hide(actionRow);
   } else {
     hide(emptyEl);
-    if (!searchInput.value.trim() && isMs) {
-      show(actionRow);
-    } else {
-      hide(actionRow);
-    }
   }
+  // Buttons only relevant on Microsoft feed when browsing (no search query)
+  const showBtns = isMs && !searchInput.value.trim() && packages.length > 0;
+  setupBtn.classList.toggle('hidden', !showBtns || setupBtn.dataset.visible !== 'true');
+  installAllBtn.style.display = showBtns ? '' : 'none';
 }
 
 function onLoading(loading: boolean): void {
@@ -402,8 +377,9 @@ function onAlProjectInfo(p: {
 }): void {
   if (p.isALProject && p.appName) {
     setupBtn.title = `${p.appName}${p.platform ? ' · platform ' + p.platform : ''}${p.depCount ? ' · ' + p.depCount + ' deps' : ''}`;
-    show(setupBtn);
+    setupBtn.dataset.visible = 'true';
   } else {
+    setupBtn.dataset.visible = '';
     hide(setupBtn);
   }
 }
