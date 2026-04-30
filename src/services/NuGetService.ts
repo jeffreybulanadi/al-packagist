@@ -17,6 +17,7 @@ import {
   BC_DEFAULT_FEEDS,
 } from '../models/types';
 import { log } from '../extension';
+import { compareVersions } from '../utils/version';
 
 interface CachedEndpoints {
   searchQueryService: string;
@@ -815,14 +816,43 @@ export class NuGetService {
     return { registration, allLeaves: leafArrays.flat() };
   }
 
+  /**
+   * Sort registration leaves by published date descending (newest first).
+   * Excludes unlisted (yanked) entries. Falls back to version comparison for ties
+   * or when published date is absent.
+   */
+  private sortLeavesByDateDesc(leaves: NuGetRegistrationLeaf[]): NuGetRegistrationLeaf[] {
+    return leaves
+      .filter(l => l.catalogEntry.listed !== false)
+      .sort((a, b) => {
+        const da = a.catalogEntry.published ? Date.parse(a.catalogEntry.published) : 0;
+        const db = b.catalogEntry.published ? Date.parse(b.catalogEntry.published) : 0;
+        if (db !== da) { return db - da; }
+        return compareVersions(b.catalogEntry.version, a.catalogEntry.version);
+      });
+  }
+
+  /**
+   * Returns the highest-versioned listed leaf — used as the canonical "latest" entry
+   * for the package detail header. Sorting by version is more reliable than relying
+   * on registration page order, which reflects insertion order, not version order.
+   */
+  private findLatestLeaf(leaves: NuGetRegistrationLeaf[]): NuGetRegistrationLeaf | undefined {
+    const listed = leaves.filter(l => l.catalogEntry.listed !== false);
+    if (listed.length === 0) { return undefined; }
+    return listed.reduce((best, curr) =>
+      compareVersions(curr.catalogEntry.version, best.catalogEntry.version) > 0 ? curr : best
+    );
+  }
+
   async getPackageVersions(packageId: string): Promise<PackageVersionEntry[]> {
     try {
       const { allLeaves } = await this.fetchAllLeaves(packageId);
-      return allLeaves.map(leaf => ({
+      return this.sortLeavesByDateDesc(allLeaves).map(leaf => ({
         version: leaf.catalogEntry.version,
         downloads: 0,
         published: leaf.catalogEntry.published,
-      })).reverse();
+      }));
     } catch {
       return [];
     }
@@ -839,14 +869,15 @@ export class NuGetService {
       const { allLeaves } = await this.fetchAllLeaves(packageId);
       if (allLeaves.length === 0) { return null; }
 
-      const latestLeaf = allLeaves[allLeaves.length - 1];
+      const latestLeaf = this.findLatestLeaf(allLeaves);
+      if (!latestLeaf) { return null; }
       const entry = latestLeaf.catalogEntry;
 
-      const versions: PackageVersionEntry[] = allLeaves.map(leaf => ({
+      const versions: PackageVersionEntry[] = this.sortLeavesByDateDesc(allLeaves).map(leaf => ({
         version: leaf.catalogEntry.version,
         downloads: 0,
         published: leaf.catalogEntry.published,
-      })).reverse();
+      }));
 
       return {
         id: entry.id,

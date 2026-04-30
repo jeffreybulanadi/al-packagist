@@ -114,9 +114,9 @@ function renderDetail(d: PackageDetail): void {
   meta('Package ID', d.id);
   meta('Latest Version', d.version);
   meta('Published', fmtDate(d.published));
-  if (d.projectUrl) { meta('Project', `<a href="#" data-url="${esc(d.projectUrl)}">${esc(d.projectUrl)}</a>`); }
+  if (d.projectUrl) { metaLink('Project', d.projectUrl, d.projectUrl); }
   if (d.licenseExpression) { meta('License', d.licenseExpression); }
-  else if (d.licenseUrl) { meta('License', `<a href="#" data-url="${esc(d.licenseUrl)}">View License</a>`); }
+  else if (d.licenseUrl) { metaLink('License', d.licenseUrl, 'View License'); }
   // No per-link listeners needed — event delegation handles clicks
 
   // Tags — single innerHTML
@@ -156,10 +156,16 @@ function onInstalled(): void {
 }
 
 // ─── Helpers ───
-function meta(label: string, value: string): void {
+function meta(label: string, value: string | HTMLElement): void {
   const dt = document.createElement('dt'); dt.textContent = label;
-  const dd = document.createElement('dd'); dd.textContent = value;
+  const dd = document.createElement('dd');
+  if (value instanceof HTMLElement) { dd.appendChild(value); } else { dd.textContent = value; }
   metaEl.append(dt, dd);
+}
+function metaLink(label: string, href: string, text: string): void {
+  const a = document.createElement('a');
+  a.href = '#'; a.dataset.url = href; a.textContent = text;
+  meta(label, a);
 }
 function fmt(n: number): string {
   if (n >= 1e6) { return `${(n / 1e6).toFixed(1)}M`; }
