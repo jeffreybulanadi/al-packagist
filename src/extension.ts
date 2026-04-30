@@ -11,7 +11,7 @@ import { AppJsonCodeLensProvider } from './providers/AppJsonCodeLensProvider';
 let alProjectService: ALProjectService;
 let outputChannel: vscode.OutputChannel;
 
-/** Shared logger — writes to the "AL Packagist" Output channel */
+/** Shared logger - writes to the "AL Packagist" Output channel */
 export function log(msg: string): void {
   const ts = new Date().toLocaleTimeString();
   outputChannel?.appendLine(`[${ts}] ${msg}`);
@@ -33,21 +33,21 @@ export function activate(context: vscode.ExtensionContext): void {
   const artifactsService = new BCArtifactsService();
   artifactsService.initPersistentCache(context.globalState);
 
-  // ─── Status Bar ───
+  // Status Bar
   const statusBar = new StatusBarProvider(alProjectService, installService);
   context.subscriptions.push(statusBar);
 
-  // ─── Sidebar Webview (package browser in activity bar) ───
+  // Sidebar Webview (package browser in activity bar)
   const sidebarProvider = new SidebarProvider(context, nugetService, alProjectService, installService, artifactsService);
 
-  // ─── Installed Packages Tree ───
+  // Installed Packages Tree
   const installedProvider = new InstalledPackagesProvider(alProjectService, installService);
   context.subscriptions.push(installedProvider);
 
   // Refresh status bar when installed packages change
   installedProvider.onDidChangeTreeData(() => statusBar.update());
 
-  // ─── CodeLens for app.json ───
+  // CodeLens for app.json
   const codeLensProvider = new AppJsonCodeLensProvider(alProjectService, installService);
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider(
@@ -66,25 +66,25 @@ export function activate(context: vscode.ExtensionContext): void {
       log(`Detected AL project "${alProjectService.getAppName()}"`);
       statusBar.update();
 
-      // ─── Auto-restore: check for missing deps on startup ───
+      // Auto-restore: check for missing deps on startup
       checkMissingDepsOnStartup(alProjectService, installService);
     } else {
       log('No AL project detected in workspace');
     }
   });
 
-  // ─── Sidebar Registration ───
+  // Sidebar Registration
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, sidebarProvider),
   );
 
-  // ─── Installed Packages Tree View ───
+  // Installed Packages Tree View
   const treeView = vscode.window.createTreeView('alPackagist.installedPackages', {
     treeDataProvider: installedProvider,
   });
   context.subscriptions.push(treeView);
 
-  // ─── Commands ───
+  // Commands
   context.subscriptions.push(
     vscode.commands.registerCommand('alPackagist.openBrowser', () => {
       // Focus the sidebar
@@ -118,12 +118,12 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
 
-    // ─── Restore Packages Command ───
+    // Restore Packages Command
     vscode.commands.registerCommand('alPackagist.restorePackages', async () => {
       await restorePackages(nugetService, alProjectService, installService, artifactsService, installedProvider, statusBar);
     }),
 
-    // ─── Check for Updates Command ───
+    // Check for Updates Command
     vscode.commands.registerCommand('alPackagist.checkUpdates', async () => {
       await sidebarProvider.forceCheckUpdates();
     }),
@@ -132,7 +132,7 @@ export function activate(context: vscode.ExtensionContext): void {
   log('Activated successfully.');
 }
 
-// ─── Restore Packages ───
+// Restore Packages
 
 async function restorePackages(
   nugetService: NuGetService,
@@ -226,7 +226,7 @@ async function restorePackages(
             installed++;
             log(`  Restored: ${pkg.id} @ ${pkg.version}`);
           } else {
-            log(`  Failed: ${pkg.id} — ${result.message}`);
+            log(`  Failed: ${pkg.id} - ${result.message}`);
           }
         }
 
@@ -245,7 +245,7 @@ async function restorePackages(
   );
 }
 
-// ─── Auto-Restore Check on Startup ───
+// Auto-Restore Check on Startup
 
 function checkMissingDepsOnStartup(
   alProjectService: ALProjectService,

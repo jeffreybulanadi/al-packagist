@@ -5,7 +5,7 @@ import { ALProjectService } from '../services/ALProjectService';
 import { PackageInstallService } from '../services/PackageInstallService';
 import { InstalledPackageInfo } from '../models/types';
 
-// ─── Tree Item ───
+// Tree Item
 
 export class InstalledPackageItem extends vscode.TreeItem {
   constructor(
@@ -59,7 +59,7 @@ export class InstalledPackageItem extends vscode.TreeItem {
   }
 }
 
-// ─── Tree Data Provider ───
+// Tree Data Provider
 
 export class InstalledPackagesProvider implements vscode.TreeDataProvider<InstalledPackageItem> {
   private _onDidChangeTreeData = new vscode.EventEmitter<InstalledPackageItem | undefined | void>();
@@ -92,7 +92,7 @@ export class InstalledPackagesProvider implements vscode.TreeDataProvider<Instal
 
     if (!fs.existsSync(dir)) { return []; }
 
-    // Build a lookup from the install manifest (lowercase packageId → info)
+    // Build a lookup from the install manifest (lowercase packageId -> info)
     const manifest = this.installService.getInstalledManifest();
     const manifestByFile = new Map<string, InstalledPackageInfo>();
     for (const info of manifest) {

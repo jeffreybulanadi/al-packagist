@@ -158,26 +158,26 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     const fallbackCountries = [
       { value: 'all', label: 'All countries' },
       { value: 'w1', label: 'W1 (World)' },
-      { value: 'us', label: 'US — United States' },
-      { value: 'gb', label: 'GB — United Kingdom' },
-      { value: 'au', label: 'AU — Australia' },
-      { value: 'ca', label: 'CA — Canada' },
-      { value: 'de', label: 'DE — Germany' },
-      { value: 'fr', label: 'FR — France' },
-      { value: 'nl', label: 'NL — Netherlands' },
-      { value: 'dk', label: 'DK — Denmark' },
-      { value: 'it', label: 'IT — Italy' },
-      { value: 'es', label: 'ES — Spain' },
-      { value: 'at', label: 'AT — Austria' },
-      { value: 'be', label: 'BE — Belgium' },
-      { value: 'ch', label: 'CH — Switzerland' },
-      { value: 'nz', label: 'NZ — New Zealand' },
-      { value: 'se', label: 'SE — Sweden' },
-      { value: 'no', label: 'NO — Norway' },
-      { value: 'fi', label: 'FI — Finland' },
+      { value: 'us', label: 'US - United States' },
+      { value: 'gb', label: 'GB - United Kingdom' },
+      { value: 'au', label: 'AU - Australia' },
+      { value: 'ca', label: 'CA - Canada' },
+      { value: 'de', label: 'DE - Germany' },
+      { value: 'fr', label: 'FR - France' },
+      { value: 'nl', label: 'NL - Netherlands' },
+      { value: 'dk', label: 'DK - Denmark' },
+      { value: 'it', label: 'IT - Italy' },
+      { value: 'es', label: 'ES - Spain' },
+      { value: 'at', label: 'AT - Austria' },
+      { value: 'be', label: 'BE - Belgium' },
+      { value: 'ch', label: 'CH - Switzerland' },
+      { value: 'nz', label: 'NZ - New Zealand' },
+      { value: 'se', label: 'SE - Sweden' },
+      { value: 'no', label: 'NO - Norway' },
+      { value: 'fi', label: 'FI - Finland' },
     ];
 
-    // Instant UI — user can start searching NOW
+    // Instant UI - user can start searching NOW
     this.view?.webview.postMessage({
       type: 'catalogReady',
       payload: { versions: fallbackVersions, countries: fallbackCountries },
@@ -341,7 +341,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           log(`[handleSearch] gen=${gen} background refresh updated ${packages.length} results`);
         }
       } else {
-        log(`[handleSearch] gen=${gen} background refresh — data unchanged`);
+        log(`[handleSearch] gen=${gen} background refresh - data unchanged`);
       }
     } catch (error) {
       if (gen !== this.searchGeneration) { return; }
@@ -401,7 +401,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       }
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
-      vscode.window.showErrorMessage(`AL Packagist: Failed to load package details — ${errMsg}`);
+      vscode.window.showErrorMessage(`AL Packagist: Failed to load package details - ${errMsg}`);
     }
   }
 
@@ -428,14 +428,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         const catalog = await this.artifactsService.getCatalog();
         if (catalog.majorVersions.length > 0) {
           bcVersion = String(catalog.majorVersions[0]);
-          log(`Install All Core — "Latest" resolved to BC ${bcVersion} via CDN catalog`);
+          log(`Install All Core - "Latest" resolved to BC ${bcVersion} via CDN catalog`);
         }
       } catch (err) {
-        log(`Install All Core — CDN catalog lookup failed, proceeding without version filter: ${err instanceof Error ? err.message : String(err)}`);
+        log(`Install All Core - CDN catalog lookup failed, proceeding without version filter: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
-    log(`Install All Core — version=${bcVersion ?? 'latest'}, country=${country}, prerelease=${prerelease}`);
+    log(`Install All Core - version=${bcVersion ?? 'latest'}, country=${country}, prerelease=${prerelease}`);
 
     this.view?.webview.postMessage({
       type: 'installAllCoreProgress',
@@ -487,7 +487,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
             });
           } else {
             log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
-            vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
+            vscode.window.showWarningMessage(`Failed: ${pkg.id} - ${result.message}`);
           }
           return result;
         })
@@ -516,7 +516,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  // ─── One-Click Project Setup ───
+  // One-Click Project Setup
 
   private async handleSetupProject(): Promise<void> {
     const appJson = this.alProjectService.getAppJson();
@@ -541,7 +541,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       countries.filter(c => c.value !== 'all').map(c => ({ label: c.label, value: c.value })),
       {
         placeHolder: `Select target country/localization (BC ${bcVersion ?? 'latest'})`,
-        title: 'AL Packagist — Setup Project',
+        title: 'AL Packagist - Setup Project',
       },
     );
     if (!countryPick) { return; }
@@ -594,7 +594,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
             log(`  ✓ ${pkg.id} installed`);
           } else {
             log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
-            vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
+            vscode.window.showWarningMessage(`Failed: ${pkg.id} - ${result.message}`);
           }
           return { skipped: false as const, pkg, result };
         })
@@ -627,23 +627,23 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  // ─── Auto-Update Detection ───
+  // Auto-Update Detection
 
   private static readonly LAST_UPDATE_CHECK_KEY = 'alPackagist.lastUpdateCheck';
   private static readonly UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-  /** Run auto-check silently — skips if checked within the last 24 hours. */
+  /** Run auto-check silently - skips if checked within the last 24 hours. */
   async autoCheckUpdates(): Promise<void> {
     const lastCheck = this.context.globalState.get<number>(SidebarProvider.LAST_UPDATE_CHECK_KEY, 0);
     if (Date.now() - lastCheck < SidebarProvider.UPDATE_CHECK_INTERVAL_MS) {
-      log('[autoCheckUpdates] Skipped — last check was less than 24h ago');
+      log('[autoCheckUpdates] Skipped - last check was less than 24h ago');
       return;
     }
     log('[autoCheckUpdates] Running daily background update check...');
     await this.handleCheckUpdates(true);
   }
 
-  /** Force check from command palette — always runs, shows info message. */
+  /** Force check from command palette - always runs, shows info message. */
   async forceCheckUpdates(): Promise<void> {
     log('[forceCheckUpdates] Manual check triggered via command');
     await this.handleCheckUpdates(false);
@@ -812,7 +812,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       line-height: 1.4;
     }
 
-    /* ── Header / Filters ── */
+    /* Header / Filters */
     .toolbar {
       padding: 10px 12px 8px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
@@ -906,7 +906,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
     select:focus { border-color: var(--vscode-focusBorder, #002050); }
 
-    /* ── Welcome State ── */
+    /* Welcome State */
     .welcome {
       padding: 28px 18px;
       text-align: center;
@@ -945,7 +945,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-keybindingLabel-foreground, var(--vscode-foreground));
     }
 
-    /* ── Action Buttons Row ── */
+    /* Action Buttons Row */
     .action-row {
       display: flex;
       flex-wrap: wrap;
@@ -1008,7 +1008,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       white-space: nowrap;
     }
 
-    /* ── Package Cards ── */
+    /* Package Cards */
     .count-bar {
       font-size: 10px;
       color: var(--vscode-descriptionForeground);
@@ -1138,7 +1138,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       cursor: wait;
     }
 
-    /* ── Skeleton Loading ── */
+    /* Skeleton Loading */
     .skeleton-list { padding: 0; }
     .skeleton-card {
       padding: 7px 12px;
@@ -1159,7 +1159,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       50% { opacity: 0.6; }
     }
 
-    /* ── States ── */
+    /* States */
     .state {
       display: flex; flex-direction: column; align-items: center;
       padding: 32px 16px; text-align: center;
@@ -1206,7 +1206,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
 
 
-    /* ── Updates Section ── */
+    /* Updates Section */
     .updates-bar {
       padding: 8px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
@@ -1257,7 +1257,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
     .update-btn:hover { opacity: 0.85; }
 
-    /* ─── Feed Tabs ─── */
+    /* Feed Tabs */
     .feed-tabs {
       display: flex;
       border-bottom: 1px solid var(--vscode-widget-border, #e0e0e0);

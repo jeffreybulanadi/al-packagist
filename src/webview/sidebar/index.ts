@@ -1,4 +1,4 @@
-// Sidebar webview — BC Symbol Catalog
+// Sidebar webview - BC Symbol Catalog
 import type { ExtensionMessage, PackageSummary, DropdownOption, UpdateInfo } from '../../models/types';
 
 declare function acquireVsCodeApi(): {
@@ -9,7 +9,7 @@ declare function acquireVsCodeApi(): {
 
 const vscode = acquireVsCodeApi();
 
-// ─── State ───
+// State
 let currentSkip = 0;
 const PAGE_SIZE = 20;
 let packages: PackageSummary[] = [];
@@ -20,7 +20,7 @@ let debounce: ReturnType<typeof setTimeout> | null = null;
 let focusIndex = -1;
 let hasLoaded = false; // tracks whether first results have arrived
 
-// ─── DOM ───
+// DOM
 const feedTabs = document.getElementById('feedTabs')!;
 const bcVersionSelect = document.getElementById('bcVersionSelect') as HTMLSelectElement;
 const countrySelect = document.getElementById('countrySelect') as HTMLSelectElement;
@@ -55,7 +55,7 @@ const updateAllBtn = document.getElementById('updateAllBtn') as HTMLButtonElemen
 const updatesList = document.getElementById('updatesList')!;
 let currentUpdates: UpdateInfo[] = [];
 
-// ─── Init ───
+// Init
 function init(): void {
   const saved = vscode.getState() as { feedId?: string } | null;
 
@@ -228,7 +228,7 @@ function fetchPackages(reset: boolean): void {
       query,
       skip: currentSkip,
       take: PAGE_SIZE,
-      // AppSource packages are universal — no version/country filtering
+      // AppSource packages are universal - no version/country filtering
       bcVersion: !isAppSource && bcVersion !== 'latest' ? bcVersion : undefined,
       country: !isAppSource && country !== 'all' ? country : undefined,
     },
@@ -252,7 +252,7 @@ function populateSelect(select: HTMLSelectElement, options: DropdownOption[], de
   }
 }
 
-// ─── Skeleton ───
+// Skeleton
 function showSkeleton(): void {
   hide(welcomeEl);
   hide(emptyEl);
@@ -272,7 +272,7 @@ function hideSkeleton(): void {
   hide(skeletonEl);
 }
 
-// ─── Messages ───
+// Messages
 window.addEventListener('message', (event) => {
   const msg = event.data as ExtensionMessage;
   switch (msg.type) {
@@ -381,7 +381,7 @@ function onInstallAllProgress(p: {
   }
 }
 
-// ─── AL Project / Setup ───
+// AL Project / Setup
 function onAlProjectInfo(p: {
   isALProject: boolean; appName?: string; appVersion?: string;
   platform?: string; application?: string; depCount?: number;
@@ -426,7 +426,7 @@ function onSetupProgress(p: {
   }
 }
 
-// ─── Updates ───
+// Updates
 function onUpdatesAvailable(p: { updates: UpdateInfo[] }): void {
   currentUpdates = p.updates;
 
@@ -444,7 +444,7 @@ function onUpdatesAvailable(p: { updates: UpdateInfo[] }): void {
 
       const versions = document.createElement('span');
       versions.className = 'update-versions';
-      versions.textContent = `${shortVersion(upd.installedVersion)} → ${shortVersion(upd.latestVersion)}`;
+      versions.textContent = `${shortVersion(upd.installedVersion)} -> ${shortVersion(upd.latestVersion)}`;
 
       const btn = document.createElement('button');
       btn.className = 'update-btn';
@@ -470,7 +470,7 @@ function onUpdatesAvailable(p: { updates: UpdateInfo[] }): void {
 }
 
 function onUpdateCheckProgress(_p: { status: string; checked?: number; total?: number }): void {
-  // Progress is now silent — auto-check runs in background
+  // Progress is now silent - auto-check runs in background
 }
 
 function shortVersion(v: string): string {
@@ -478,7 +478,7 @@ function shortVersion(v: string): string {
   return parts.length > 2 ? `${parts[0]}.${parts[1]}` : v;
 }
 
-// ─── Render ───
+// Render
 let listDelegated = false;
 function render(): void {
   hide(welcomeEl);
@@ -505,7 +505,7 @@ function render(): void {
         return;
       }
 
-      // Card click → open detail
+      // Card click -> open detail
       const card = target.closest('.pkg-card') as HTMLElement | null;
       if (card && card.dataset.pkgId) {
         vscode.postMessage({
@@ -620,7 +620,7 @@ function render(): void {
   if (packages.length < totalHits) { show(moreEl); } else { hide(moreEl); }
 }
 
-// ─── Util ───
+// Util
 function friendlyName(id: string): string {
   const parts = id.split('.');
   if (parts.length >= 2 && parts[0].toLowerCase() === 'microsoft') {

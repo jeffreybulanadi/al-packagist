@@ -1,4 +1,4 @@
-// ─── NuGet API Types ───
+// NuGet API Types
 
 export interface NuGetServiceIndex {
   version: string;
@@ -91,7 +91,7 @@ export interface NuGetDependency {
   registration?: string;
 }
 
-// ─── AL Project Types ───
+// AL Project Types
 
 export interface ALAppJson {
   id: string;
@@ -118,7 +118,7 @@ export interface ALIdRange {
   to: number;
 }
 
-// ─── Extension Internal Types ───
+// Extension Internal Types
 
 export interface PackageSummary {
   id: string;
@@ -163,7 +163,7 @@ export interface PackageVersionEntry {
   published?: string;
 }
 
-// ─── Country/Region Constants ───
+// Country/Region Constants
 
 export const BC_COUNTRIES: Record<string, string> = {
   w1: 'W1 (Worldwide)',
@@ -219,7 +219,7 @@ export const BC_COUNTRIES: Record<string, string> = {
   pe: 'Peru',
 };
 
-// ─── BC Version Constants ───
+// BC Version Constants
 
 export const BC_VERSIONS = [
   { id: 'latest', label: 'Latest' },
@@ -236,7 +236,7 @@ export const BC_VERSIONS = [
   { id: '18', label: 'BC 18 (2021 Wave 1)' },
 ];
 
-// ─── NuGet Feed Definitions ───
+// NuGet Feed Definitions
 
 export interface BCNuGetFeed {
   id: string;
@@ -267,7 +267,7 @@ export const BC_DEFAULT_FEEDS: BCNuGetFeed[] = [
   },
 ];
 
-// ─── Installed Package Manifest ───
+// Installed Package Manifest
 
 export interface InstalledPackageInfo {
   packageId: string;
@@ -283,7 +283,7 @@ export interface UpdateInfo {
   fileName: string;
 }
 
-// ─── Webview Message Protocol ───
+// Webview Message Protocol
 
 export interface DropdownOption {
   value: string;

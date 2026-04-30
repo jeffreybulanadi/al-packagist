@@ -9,7 +9,7 @@ declare function acquireVsCodeApi(): {
 
 const vscode = acquireVsCodeApi();
 
-// ─── State ───
+// State
 let currentSkip = 0;
 const PAGE_SIZE = 20;
 let packages: PackageSummary[] = [];
@@ -22,7 +22,7 @@ let hasLoaded = false;
 let currentUpdates: UpdateInfo[] = [];
 let currentDetail: PackageDetail | null = null;
 
-// ─── DOM: Left Column ───
+// DOM: Left Column
 const feedTabs = document.getElementById('feedTabs')!;
 const bcVersionSelect = document.getElementById('bcVersionSelect') as HTMLSelectElement;
 const countrySelect = document.getElementById('countrySelect') as HTMLSelectElement;
@@ -61,7 +61,7 @@ const updatesList = document.getElementById('updatesList')!;
 const checkUpdatesBar = document.getElementById('checkUpdatesBar')!;
 const checkUpdatesBtn = document.getElementById('checkUpdatesBtn') as HTMLButtonElement;
 
-// ─── DOM: Detail Modal ───
+// DOM: Detail Modal
 const modalBackdrop = document.getElementById('modalBackdrop')!;
 const modalPanel = document.getElementById('modalPanel')!;
 const modalClose = document.getElementById('modalClose')!;
@@ -79,7 +79,7 @@ const detailTags = document.getElementById('tagsArea')!;
 const detailVersionsBody = document.getElementById('versionsBody')!;
 const detailDeps = document.getElementById('depsContent')!;
 
-// ─── Init ───
+// Init
 function init(): void {
   // Restore filter state
   const saved = vscode.getState() as { filtersOpen?: boolean; feedId?: string } | null;
@@ -212,14 +212,14 @@ function init(): void {
     }
   });
 
-  // ─── Modal Close Handlers ───
+  // Modal Close Handlers
   modalClose.addEventListener('click', closeModal);
   modalBackdrop.addEventListener('click', closeModal);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeModal(); }
   });
 
-  // ─── Detail Panel Init ───
+  // Detail Panel Init
 
   // Tab buttons (Overview / Versions / Dependencies)
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -262,7 +262,7 @@ function init(): void {
   vscode.postMessage({ type: 'ready' });
 }
 
-// ─── Messages ───
+// Messages
 window.addEventListener('message', (event) => {
   const msg = event.data as ExtensionMessage;
   switch (msg.type) {
@@ -285,7 +285,7 @@ window.addEventListener('message', (event) => {
   }
 });
 
-// ─── Left Column: Focus ───
+// Left Column: Focus
 function focusCard(idx: number): void {
   if (idx < 0 || idx >= packages.length) { return; }
   focusIndex = idx;
@@ -356,7 +356,7 @@ function populateSelect(select: HTMLSelectElement, options: DropdownOption[], de
   }
 }
 
-// ─── Skeleton ───
+// Skeleton
 function showSkeleton(): void {
   hide(welcomeEl);
   hide(emptyEl);
@@ -376,7 +376,7 @@ function hideSkeleton(): void {
   hide(skeletonEl);
 }
 
-// ─── Left Column: Message Handlers ───
+// Left Column: Message Handlers
 function onCatalogReady(p: { versions: DropdownOption[]; countries: DropdownOption[] }): void {
   populateSelect(bcVersionSelect, p.versions, '26');
   populateSelect(countrySelect, p.countries, 'w1');
@@ -470,7 +470,7 @@ function onInstallAllProgress(p: {
   }
 }
 
-// ─── AL Project / Setup ───
+// AL Project / Setup
 function onAlProjectInfo(p: {
   isALProject: boolean; appName?: string; appVersion?: string;
   platform?: string; application?: string; depCount?: number;
@@ -518,7 +518,7 @@ function onSetupProgress(p: {
   }
 }
 
-// ─── Updates ───
+// Updates
 function onUpdatesAvailable(p: { updates: UpdateInfo[] }): void {
   currentUpdates = p.updates;
   checkUpdatesBtn.disabled = false;
@@ -538,7 +538,7 @@ function onUpdatesAvailable(p: { updates: UpdateInfo[] }): void {
 
       const versions = document.createElement('span');
       versions.className = 'update-versions';
-      versions.textContent = `${shortVersion(upd.installedVersion)} → ${shortVersion(upd.latestVersion)}`;
+      versions.textContent = `${shortVersion(upd.installedVersion)} -> ${shortVersion(upd.latestVersion)}`;
 
       const btn = document.createElement('button');
       btn.className = 'update-btn';
@@ -579,7 +579,7 @@ function shortVersion(v: string): string {
   return parts.length > 2 ? `${parts[0]}.${parts[1]}` : v;
 }
 
-// ─── Left Column: Render ───
+// Left Column: Render
 let listDelegated = false;
 function render(): void {
   hide(welcomeEl);
@@ -606,7 +606,7 @@ function render(): void {
         return;
       }
 
-      // Card click → show detail in right column
+      // Card click -> show detail in right column
       const card = target.closest('.pkg-card') as HTMLElement | null;
       if (card && card.dataset.pkgId) {
         // Highlight selected card
@@ -717,7 +717,7 @@ function render(): void {
   if (packages.length < totalHits) { show(moreEl); } else { hide(moreEl); }
 }
 
-// ─── Right Column: Render Detail ───
+// Right Column: Render Detail
 function renderDetail(d: PackageDetail): void {
   currentDetail = d;
 
@@ -764,7 +764,7 @@ function renderDetail(d: PackageDetail): void {
 
   // Versions table
   detailVersionsBody.innerHTML = d.versions.map(v =>
-    `<tr><td>${esc(v.version)}</td><td>${v.published ? fmtDate(v.published) : '—'}</td><td><button class="btn-outline btn-sm" data-version="${esc(v.version)}">Install</button></td></tr>`
+    `<tr><td>${esc(v.version)}</td><td>${v.published ? fmtDate(v.published) : '-'}</td><td><button class="btn-outline btn-sm" data-version="${esc(v.version)}">Install</button></td></tr>`
   ).join('');
 
   // Dependencies
@@ -796,7 +796,7 @@ function meta(label: string, value: string): void {
   detailMeta.append(dt, dd);
 }
 
-// ─── Shared Utilities ───
+// Shared Utilities
 function friendlyName(id: string): string {
   const parts = id.split('.');
   if (parts.length >= 2 && parts[0].toLowerCase() === 'microsoft') {

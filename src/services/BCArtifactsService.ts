@@ -4,7 +4,7 @@ import { log } from '../extension';
 
 const agent = new https.Agent({ keepAlive: true, maxSockets: 6, timeout: 15_000 });
 
-// ─── Types ───
+// Types
 
 export interface ArtifactVersion {
   /** Full version string, e.g. "27.0.38460.43409" */
@@ -42,7 +42,7 @@ const COUNTRY_LABELS: Record<string, string> = {
   ar: 'Argentina', cl: 'Chile', hk: 'Hong Kong',
 };
 
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour — versions change rarely
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour - versions change rarely
 // Cache key includes version to auto-invalidate when backend changes (v1=CDN, v2=NuGet)
 const CACHE_KEY = 'bcartifacts.catalog.v2';
 
@@ -50,7 +50,7 @@ const CACHE_KEY = 'bcartifacts.catalog.v2';
  * Service for discovering available Business Central versions and country
  * localizations via the NuGet flat container (package version listing) API.
  *
- * Uses the MSSymbols NuGet feed directly — lightweight JSON requests, no auth.
+ * Uses the MSSymbols NuGet feed directly - lightweight JSON requests, no auth.
  */
 export class BCArtifactsService {
   /** NuGet V3 flat container base URL for the MSSymbols feed */
@@ -76,7 +76,7 @@ export class BCArtifactsService {
   }
 
   /**
-   * Get the full artifact catalog — all available versions and countries.
+   * Get the full artifact catalog - all available versions and countries.
    * Results are cached aggressively (1 hour TTL).
    */
   async getCatalog(): Promise<ArtifactCatalog> {
@@ -173,7 +173,7 @@ export class BCArtifactsService {
 
     for (const code of countries) {
       const label = COUNTRY_LABELS[code] || code.toUpperCase();
-      options.push({ value: code, label: `${code.toUpperCase()} — ${label}` });
+      options.push({ value: code, label: `${code.toUpperCase()} - ${label}` });
     }
     return options;
   }
@@ -196,7 +196,7 @@ export class BCArtifactsService {
     }
   }
 
-  // ─── Internal: NuGet API ───
+  // Internal: NuGet API
 
   /**
    * Fetch all published versions of a NuGet package via the flat container API.
@@ -254,7 +254,7 @@ export class BCArtifactsService {
   }
 }
 
-// ─── Helpers ───
+// Helpers
 
 /** Compare two version strings numerically (e.g., "27.0.38460.43409" vs "27.1.0.0") */
 function compareVersions(a: string, b: string): number {
@@ -280,7 +280,7 @@ function getWaveLabel(major: number): string | undefined {
   return waves[major];
 }
 
-// ─── Serialization (Map doesn't serialize to JSON) ───
+// Serialization (Map doesn't serialize to JSON)
 
 interface SerializedCatalog {
   majorVersions: number[];

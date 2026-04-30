@@ -1,4 +1,4 @@
-// Detail panel webview — Fluent Design (BC style)
+// Detail panel webview - Fluent Design (BC style)
 import type { ExtensionMessage, PackageDetail, NuGetDependencyGroup } from '../../models/types';
 
 declare function acquireVsCodeApi(): {
@@ -10,7 +10,7 @@ declare function acquireVsCodeApi(): {
 const vscode = acquireVsCodeApi();
 let currentDetail: PackageDetail | null = null;
 
-// ─── DOM ───
+// DOM
 const loadingEl = document.getElementById('loading')!;
 const contentEl = document.getElementById('content')!;
 const iconEl = document.getElementById('pkgIcon')!;
@@ -25,7 +25,7 @@ const tagsEl = document.getElementById('tagsArea')!;
 const versionsEl = document.getElementById('versionsBody')!;
 const depsEl = document.getElementById('depsContent')!;
 
-// ─── Init ───
+// Init
 function init(): void {
   // Tabs
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -67,7 +67,7 @@ function init(): void {
   vscode.postMessage({ type: 'ready' });
 }
 
-// ─── Messages ───
+// Messages
 window.addEventListener('message', (event) => {
   const msg = event.data as ExtensionMessage;
   switch (msg.type) {
@@ -77,7 +77,7 @@ window.addEventListener('message', (event) => {
   }
 });
 
-// ─── Render ───
+// Render
 function renderDetail(d: PackageDetail): void {
   currentDetail = d;
 
@@ -89,7 +89,7 @@ function renderDetail(d: PackageDetail): void {
   titleEl.textContent = d.title || d.id;
   authorsEl.textContent = d.authors.length ? d.authors.join(', ') : '';
 
-  // Badges — single innerHTML instead of N appendChilds
+  // Badges - single innerHTML instead of N appendChilds
   const badges: string[] = [];
   badges.push(`<span class="badge">${esc(d.version)}</span>`);
   badges.push(`<span class="badge">↓ ${fmt(d.totalDownloads)}</span>`);
@@ -97,7 +97,7 @@ function renderDetail(d: PackageDetail): void {
   if (d.isInstalled) { badges.push(`<span class="badge badge-green">Installed</span>`); }
   badgesEl.innerHTML = badges.join('');
 
-  // Version select — single innerHTML assignment instead of N appendChilds
+  // Version select - single innerHTML assignment instead of N appendChilds
   versionSel.innerHTML = d.versions.map(v =>
     `<option value="${esc(v.version)}">${esc(v.version)}</option>`
   ).join('');
@@ -117,14 +117,14 @@ function renderDetail(d: PackageDetail): void {
   if (d.projectUrl) { metaLink('Project', d.projectUrl, d.projectUrl); }
   if (d.licenseExpression) { meta('License', d.licenseExpression); }
   else if (d.licenseUrl) { metaLink('License', d.licenseUrl, 'View License'); }
-  // No per-link listeners needed — event delegation handles clicks
+  // No per-link listeners needed - event delegation handles clicks
 
-  // Tags — single innerHTML
+  // Tags - single innerHTML
   tagsEl.innerHTML = d.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('');
 
-  // Versions table — single innerHTML with data attributes (delegation handles clicks)
+  // Versions table - single innerHTML with data attributes (delegation handles clicks)
   versionsEl.innerHTML = d.versions.map(v =>
-    `<tr><td>${esc(v.version)}</td><td>${v.published ? fmtDate(v.published) : '—'}</td><td><button class="btn-outline btn-sm" data-version="${esc(v.version)}">Install</button></td></tr>`
+    `<tr><td>${esc(v.version)}</td><td>${v.published ? fmtDate(v.published) : '-'}</td><td><button class="btn-outline btn-sm" data-version="${esc(v.version)}">Install</button></td></tr>`
   ).join('');
 
   // Dependencies
@@ -155,7 +155,7 @@ function onInstalled(): void {
   installBtn.classList.add('btn-success');
 }
 
-// ─── Helpers ───
+// Helpers
 function meta(label: string, value: string | HTMLElement): void {
   const dt = document.createElement('dt'); dt.textContent = label;
   const dd = document.createElement('dd');

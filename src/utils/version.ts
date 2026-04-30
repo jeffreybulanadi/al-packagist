@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Shared version comparison utilities.
  * Avoids duplicating version logic across NuGetService, SidebarProvider, and BCArtifactsService.
  */

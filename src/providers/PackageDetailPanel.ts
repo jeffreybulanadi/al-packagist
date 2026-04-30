@@ -1,4 +1,4 @@
-import * as vscode from 'vscode';
+﻿import * as vscode from 'vscode';
 import { NuGetService } from '../services/NuGetService';
 import { ALProjectService } from '../services/ALProjectService';
 import { PackageInstallService } from '../services/PackageInstallService';
@@ -184,7 +184,7 @@ export class PackageDetailPanel {
       padding: 0;
     }
 
-    /* ─── Hero Header ─── */
+    /* Hero Header */
     .detail-header {
       padding: 24px 32px;
       border-bottom: 1px solid var(--border);
@@ -277,7 +277,7 @@ export class PackageDetailPanel {
 
     .muted { color: var(--fg-secondary); }
 
-    /* ─── Install Row ─── */
+    /* Install Row */
     .install-row {
       display: flex;
       align-items: center;
@@ -312,7 +312,7 @@ export class PackageDetailPanel {
       font-size: 13px;
     }
 
-    /* ─── Tabs ─── */
+    /* Tabs */
     .tab-bar {
       display: flex;
       border-bottom: 1px solid var(--border);
@@ -343,7 +343,7 @@ export class PackageDetailPanel {
       border-bottom-color: var(--accent);
     }
 
-    /* ─── Tab Content ─── */
+    /* Tab Content */
     .tab-content {
       padding: 20px 32px;
     }
@@ -395,7 +395,7 @@ export class PackageDetailPanel {
       font-size: 11px;
     }
 
-    /* ─── Version Table ─── */
+    /* Version Table */
     .version-table {
       width: 100%;
       border-collapse: collapse;
@@ -419,7 +419,7 @@ export class PackageDetailPanel {
       background: var(--vscode-list-hoverBackground);
     }
 
-    /* ─── Dependencies ─── */
+    /* Dependencies */
     .dep-group {
       margin-bottom: 16px;
     }
@@ -441,7 +441,7 @@ export class PackageDetailPanel {
       font-size: 13px;
     }
 
-    /* ─── Loading ─── */
+    /* Loading */
     .loading-container {
       display: flex;
       flex-direction: column;

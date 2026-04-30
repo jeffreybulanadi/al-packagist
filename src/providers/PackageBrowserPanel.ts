@@ -76,7 +76,7 @@ export class PackageBrowserPanel {
     this.disposables.push(projectDisposable);
   }
 
-  // ─── Message Router ───
+  // Message Router
 
   private async handleMessage(message: WebviewMessage): Promise<void> {
     switch (message.type) {
@@ -151,7 +151,7 @@ export class PackageBrowserPanel {
     }
   }
 
-  // ─── Catalog Data ───
+  // Catalog Data
 
   private async sendCatalogData(): Promise<void> {
     const fallbackVersions = [
@@ -170,23 +170,23 @@ export class PackageBrowserPanel {
     const fallbackCountries = [
       { value: 'all', label: 'All countries' },
       { value: 'w1', label: 'W1 (World)' },
-      { value: 'us', label: 'US — United States' },
-      { value: 'gb', label: 'GB — United Kingdom' },
-      { value: 'au', label: 'AU — Australia' },
-      { value: 'ca', label: 'CA — Canada' },
-      { value: 'de', label: 'DE — Germany' },
-      { value: 'fr', label: 'FR — France' },
-      { value: 'nl', label: 'NL — Netherlands' },
-      { value: 'dk', label: 'DK — Denmark' },
-      { value: 'it', label: 'IT — Italy' },
-      { value: 'es', label: 'ES — Spain' },
-      { value: 'at', label: 'AT — Austria' },
-      { value: 'be', label: 'BE — Belgium' },
-      { value: 'ch', label: 'CH — Switzerland' },
-      { value: 'nz', label: 'NZ — New Zealand' },
-      { value: 'se', label: 'SE — Sweden' },
-      { value: 'no', label: 'NO — Norway' },
-      { value: 'fi', label: 'FI — Finland' },
+      { value: 'us', label: 'US - United States' },
+      { value: 'gb', label: 'GB - United Kingdom' },
+      { value: 'au', label: 'AU - Australia' },
+      { value: 'ca', label: 'CA - Canada' },
+      { value: 'de', label: 'DE - Germany' },
+      { value: 'fr', label: 'FR - France' },
+      { value: 'nl', label: 'NL - Netherlands' },
+      { value: 'dk', label: 'DK - Denmark' },
+      { value: 'it', label: 'IT - Italy' },
+      { value: 'es', label: 'ES - Spain' },
+      { value: 'at', label: 'AT - Austria' },
+      { value: 'be', label: 'BE - Belgium' },
+      { value: 'ch', label: 'CH - Switzerland' },
+      { value: 'nz', label: 'NZ - New Zealand' },
+      { value: 'se', label: 'SE - Sweden' },
+      { value: 'no', label: 'NO - Norway' },
+      { value: 'fi', label: 'FI - Finland' },
     ];
 
     this.panel.webview.postMessage({
@@ -209,7 +209,7 @@ export class PackageBrowserPanel {
     }
   }
 
-  // ─── Version Changed ───
+  // Version Changed
 
   private async handleVersionChanged(bcVersion: string): Promise<void> {
     try {
@@ -224,7 +224,7 @@ export class PackageBrowserPanel {
     }
   }
 
-  // ─── Search (SWR + progressive rendering) ───
+  // Search (SWR + progressive rendering)
 
   private async handleSearch(payload: {
     query: string;
@@ -334,7 +334,7 @@ export class PackageBrowserPanel {
           log(`[handleSearch] gen=${gen} background refresh updated ${packages.length} results`);
         }
       } else {
-        log(`[handleSearch] gen=${gen} background refresh — data unchanged`);
+        log(`[handleSearch] gen=${gen} background refresh - data unchanged`);
       }
     } catch (error) {
       if (gen !== this.searchGeneration) { return; }
@@ -352,7 +352,7 @@ export class PackageBrowserPanel {
     this.panel.webview.postMessage({ type: 'loading', payload: { isLoading: false } });
   }
 
-  // ─── Package Detail (sends to SAME panel) ───
+  // Package Detail (sends to SAME panel)
 
   private async handleGetPackageDetail(payload: {
     packageId: string; title?: string; version?: string; description?: string; authors?: string[];
@@ -387,11 +387,11 @@ export class PackageBrowserPanel {
       }
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
-      vscode.window.showErrorMessage(`AL Packagist: Failed to load package details — ${errMsg}`);
+      vscode.window.showErrorMessage(`AL Packagist: Failed to load package details - ${errMsg}`);
     }
   }
 
-  // ─── Install ───
+  // Install
 
   private async handleInstall(packageId: string, version: string): Promise<void> {
     const result = await this.installService.installPackage(packageId, version);
@@ -406,7 +406,7 @@ export class PackageBrowserPanel {
     }
   }
 
-  // ─── Install All Core ───
+  // Install All Core
 
   private async handleInstallAllCore(bcVersion?: string, country?: string): Promise<void> {
     const prerelease = vscode.workspace.getConfiguration('alPackagist')
@@ -417,14 +417,14 @@ export class PackageBrowserPanel {
         const catalog = await this.artifactsService.getCatalog();
         if (catalog.majorVersions.length > 0) {
           bcVersion = String(catalog.majorVersions[0]);
-          log(`Install All Core — "Latest" resolved to BC ${bcVersion} via CDN catalog`);
+          log(`Install All Core - "Latest" resolved to BC ${bcVersion} via CDN catalog`);
         }
       } catch (err) {
-        log(`Install All Core — CDN catalog lookup failed, proceeding without version filter: ${err instanceof Error ? err.message : String(err)}`);
+        log(`Install All Core - CDN catalog lookup failed, proceeding without version filter: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
 
-    log(`Install All Core — version=${bcVersion ?? 'latest'}, country=${country}, prerelease=${prerelease}`);
+    log(`Install All Core - version=${bcVersion ?? 'latest'}, country=${country}, prerelease=${prerelease}`);
 
     this.panel.webview.postMessage({
       type: 'installAllCoreProgress',
@@ -477,7 +477,7 @@ export class PackageBrowserPanel {
           });
         } else {
           log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
-          vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
+          vscode.window.showWarningMessage(`Failed: ${pkg.id} - ${result.message}`);
         }
       }
 
@@ -500,7 +500,7 @@ export class PackageBrowserPanel {
     }
   }
 
-  // ─── One-Click Project Setup ───
+  // One-Click Project Setup
 
   private async handleSetupProject(sidebarBcVersion?: string, sidebarCountry?: string): Promise<void> {
     const appJson = this.alProjectService.getAppJson();
@@ -518,7 +518,7 @@ export class PackageBrowserPanel {
         countries.map(c => ({ label: c.label, value: c.value })),
         {
           placeHolder: 'Select target country/localization for this project',
-          title: 'AL Packagist — Setup Project',
+          title: 'AL Packagist - Setup Project',
         },
       );
       if (!countryPick) { return; }
@@ -590,7 +590,7 @@ export class PackageBrowserPanel {
           log(`  ✓ ${pkg.id} installed`);
         } else {
           log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
-          vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
+          vscode.window.showWarningMessage(`Failed: ${pkg.id} - ${result.message}`);
         }
       }
 
@@ -613,7 +613,7 @@ export class PackageBrowserPanel {
     }
   }
 
-  // ─── Auto-Update Detection ───
+  // Auto-Update Detection
 
   private async handleCheckUpdates(): Promise<void> {
     const manifest = this.installService.getInstalledManifest();
@@ -713,7 +713,7 @@ export class PackageBrowserPanel {
     await this.handleCheckUpdates();
   }
 
-  // ─── Info Helpers ───
+  // Info Helpers
 
   private sendAlProjectInfo(): void {
     const isAL = this.alProjectService.isALWorkspace();
@@ -751,7 +751,7 @@ export class PackageBrowserPanel {
     PackageBrowserPanel.instance?.refresh();
   }
 
-  // ─── Feed Tabs ───
+  // Feed Tabs
 
   private getCustomFeedTabs(): string {
     const config = vscode.workspace.getConfiguration('alPackagist');
@@ -765,7 +765,7 @@ export class PackageBrowserPanel {
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // ─── Dispose ───
+  // Dispose
 
   private dispose(): void {
     PackageBrowserPanel.instance = undefined;
@@ -774,7 +774,7 @@ export class PackageBrowserPanel {
     this.disposables = [];
   }
 
-  // ─── HTML Template ───
+  // HTML Template
 
   private getHtml(webview: vscode.Webview): string {
     const scriptUri = webview.asWebviewUri(
@@ -804,7 +804,7 @@ export class PackageBrowserPanel {
       padding: 0;
     }
 
-    /* ─── Full-Width Layout ─── */
+    /* Full-Width Layout */
     .app-layout {
       display: flex;
       flex-direction: column;
@@ -816,7 +816,7 @@ export class PackageBrowserPanel {
       overflow-y: auto;
     }
 
-    /* ─── Browser Column: Header / Filters ─── */
+    /* Browser Column: Header / Filters */
     .toolbar {
       padding: 12px 14px 10px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
@@ -916,7 +916,7 @@ export class PackageBrowserPanel {
       padding: 2px 0 1px;
     }
 
-    /* ─── Browser Column: Welcome State ─── */
+    /* Browser Column: Welcome State */
     .welcome {
       padding: 28px 18px;
       text-align: center;
@@ -955,7 +955,7 @@ export class PackageBrowserPanel {
       color: var(--vscode-keybindingLabel-foreground, var(--vscode-foreground));
     }
 
-    /* ─── Browser Column: Install All Core ─── */
+    /* Browser Column: Install All Core */
     .install-all-bar {
       padding: 8px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
@@ -1001,7 +1001,7 @@ export class PackageBrowserPanel {
       white-space: nowrap;
     }
 
-    /* ─── Browser Column: Package Cards ─── */
+    /* Browser Column: Package Cards */
     .count-bar {
       font-size: 10px;
       color: var(--vscode-descriptionForeground);
@@ -1123,7 +1123,7 @@ export class PackageBrowserPanel {
       cursor: wait;
     }
 
-    /* ─── Browser Column: Skeleton Loading ─── */
+    /* Browser Column: Skeleton Loading */
     .skeleton-list { padding: 0; }
     .skeleton-card {
       padding: 7px 12px;
@@ -1144,7 +1144,7 @@ export class PackageBrowserPanel {
       50% { opacity: 0.6; }
     }
 
-    /* ─── Browser Column: States ─── */
+    /* Browser Column: States */
     .state {
       display: flex; flex-direction: column; align-items: center;
       padding: 32px 16px; text-align: center;
@@ -1187,7 +1187,7 @@ export class PackageBrowserPanel {
 
     .hidden { display: none !important; }
 
-    /* ─── Browser Column: Setup Project ─── */
+    /* Browser Column: Setup Project */
     .setup-bar {
       padding: 8px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
@@ -1221,7 +1221,7 @@ export class PackageBrowserPanel {
     .setup-btn:hover { opacity: 0.85; }
     .setup-btn:disabled { opacity: 0.5; cursor: wait; }
 
-    /* ─── Browser Column: Updates Section ─── */
+    /* Browser Column: Updates Section */
     .updates-bar {
       padding: 8px 12px;
       border-bottom: 1px solid var(--vscode-widget-border, rgba(128,128,128,0.15));
@@ -1285,7 +1285,7 @@ export class PackageBrowserPanel {
     }
     .update-btn:hover { opacity: 0.85; }
 
-    /* ─── Browser Column: Feed Tabs ─── */
+    /* Browser Column: Feed Tabs */
     .feed-tabs {
       display: flex;
       border-bottom: 1px solid var(--vscode-widget-border, #e0e0e0);
@@ -1469,7 +1469,7 @@ export class PackageBrowserPanel {
 
     .modal-panel .muted { color: var(--vscode-descriptionForeground); }
 
-    /* ─── Detail: Install Row ─── */
+    /* Detail: Install Row */
     .modal-panel .install-row {
       display: flex;
       align-items: center;
@@ -1504,7 +1504,7 @@ export class PackageBrowserPanel {
       font-size: 13px;
     }
 
-    /* ─── Detail: Tabs ─── */
+    /* Detail: Tabs */
     .modal-panel .tab-bar {
       display: flex;
       border-bottom: 1px solid var(--vscode-widget-border, #30363d);
@@ -1535,7 +1535,7 @@ export class PackageBrowserPanel {
       border-bottom-color: var(--vscode-button-background, #002050);
     }
 
-    /* ─── Detail: Tab Content ─── */
+    /* Detail: Tab Content */
     .modal-panel .tab-content {
       padding: 16px 24px;
       overflow-y: auto;
@@ -1589,7 +1589,7 @@ export class PackageBrowserPanel {
       font-size: 11px;
     }
 
-    /* ─── Detail: Version Table ─── */
+    /* Detail: Version Table */
     .modal-panel .version-table {
       width: 100%;
       border-collapse: collapse;
@@ -1613,7 +1613,7 @@ export class PackageBrowserPanel {
       background: var(--vscode-list-hoverBackground);
     }
 
-    /* ─── Detail: Dependencies ─── */
+    /* Detail: Dependencies */
     .modal-panel .dep-group {
       margin-bottom: 16px;
     }
@@ -1635,7 +1635,7 @@ export class PackageBrowserPanel {
       font-size: 13px;
     }
 
-    /* ─── Detail: Loading ─── */
+    /* Detail: Loading */
     .modal-panel .loading-container {
       display: flex;
       align-items: center;

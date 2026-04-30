@@ -26,9 +26,9 @@ interface CachedEndpoints {
   timestamp: number;
 }
 
-const CACHE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours — BC packages rarely change
+const CACHE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours - BC packages rarely change
 
-// ─── HTTP tuning constants ───
+// HTTP tuning constants
 const MAX_SOCKETS = 10;
 const SOCKET_TIMEOUT_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 25_000;
@@ -42,7 +42,7 @@ const CACHE_MAX_ENDPOINT_ENTRIES = 50;
 // Reuse TCP connections across requests (massive speedup for sequential calls)
 const keepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: MAX_SOCKETS, timeout: SOCKET_TIMEOUT_MS });
 
-// Known BC package prefixes — used only for nuget.org filtering
+// Known BC package prefixes - used only for nuget.org filtering
 const BC_PACKAGE_PREFIXES = [
   'microsoft.application',
   'microsoft.platform',
@@ -69,11 +69,11 @@ export class NuGetService {
   private registrationCache = new Map<string, { data: NuGetRegistrationIndex; timestamp: number }>();
   private persistentCache?: vscode.Memento;
 
-  /** Pre-warm promise — resolves when background endpoint discovery completes */
+  /** Pre-warm promise - resolves when background endpoint discovery completes */
   private warmupPromise?: Promise<void>;
 
   constructor(feedIdOrUrl?: string) {
-    // Resolve the starting feed — default to MS Symbols
+    // Resolve the starting feed - default to MS Symbols
     this.currentFeed = this.resolveFeed(feedIdOrUrl) ?? BC_DEFAULT_FEEDS[0];
   }
 
@@ -164,7 +164,7 @@ export class NuGetService {
     if (this.warmupPromise) { await this.warmupPromise; }
   }
 
-  // ─── Feed Management ───
+  // Feed Management
 
   get activeFeed(): BCNuGetFeed { return this.currentFeed; }
 
@@ -174,7 +174,7 @@ export class NuGetService {
     const feed = BC_DEFAULT_FEEDS.find(f => f.id === feedId);
     if (feed) {
       this.currentFeed = feed;
-      // Cache keys include feed ID — no need to clear
+      // Cache keys include feed ID - no need to clear
     }
   }
 
@@ -192,7 +192,7 @@ export class NuGetService {
         isBCDedicated: false,
       };
     }
-    // Cache keys include feed ID/URL — no need to clear
+    // Cache keys include feed ID/URL - no need to clear
   }
 
   private resolveFeed(idOrUrl?: string): BCNuGetFeed | undefined {
@@ -221,7 +221,7 @@ export class NuGetService {
     return false;
   }
 
-  // ─── Endpoint Discovery ───
+  // Endpoint Discovery
 
   private async discoverEndpoints(feedUrl?: string): Promise<CachedEndpoints> {
     const url = feedUrl ?? this.currentFeed.url;
@@ -230,7 +230,7 @@ export class NuGetService {
       return cached;
     }
 
-    // Hardcoded endpoints for known BC feeds — skip the service index HTTP call entirely
+    // Hardcoded endpoints for known BC feeds - skip the service index HTTP call entirely
     const hardcoded = this.getHardcodedEndpoints(url);
     if (hardcoded) {
       this.endpointCache.set(url, hardcoded);
@@ -264,7 +264,7 @@ export class NuGetService {
     }
   }
 
-  /** Hardcoded endpoints for known BC feeds — eliminates service index HTTP call */
+  /** Hardcoded endpoints for known BC feeds - eliminates service index HTTP call */
   private getHardcodedEndpoints(feedUrl: string): CachedEndpoints | null {
     const bases: Record<string, string> = {
       'MSSymbols': 'https://dynamicssmb2.pkgs.visualstudio.com/DynamicsBCPublicFeeds/_packaging/MSSymbols/nuget/v3',
@@ -365,12 +365,12 @@ export class NuGetService {
     return { cached: cachedData, fresh: freshPromise };
   }
 
-  // ─── Search ───
+  // Search
 
   /**
    * Resolve core symbol packages by walking the NuGet dependency tree.
    * Starts from Microsoft.Application.symbols (the root) and recursively
-   * discovers all dependencies via the Registration API — no hardcoded list.
+   * discovers all dependencies via the Registration API - no hardcoded list.
    *
    * If app.json dependencies are provided, those are resolved as additional
    * packages on top of the dynamic tree.
@@ -398,7 +398,7 @@ export class NuGetService {
     try {
       await this.resolveDepTree(endpoints.registrationsBaseUrl, rootId, bcVersion, resolved, inFlight, true);
     } catch (err) {
-      // Root fetch failed — log but continue (app.json deps may still resolve below)
+      // Root fetch failed - log but continue (app.json deps may still resolve below)
       log(`Root tree walk failed: ${err instanceof Error ? err.message : String(err)}`);
     }
 
@@ -425,17 +425,17 @@ export class NuGetService {
               .catch(() =>
                 this.resolveDepTree(endpoints.registrationsBaseUrl, baseName, bcVersion, resolved, inFlight)
               )
-              .catch(() => { /* not found — skip silently */ })
+              .catch(() => { /* not found - skip silently */ })
           );
         }
       }
       await Promise.all(extraPromises);
     }
 
-    // Guarantee root Application is always included — use flat container API as fallback
+    // Guarantee root Application is always included - use flat container API as fallback
     const hasRoot = resolved.has(rootId.toLowerCase());
     if (!hasRoot) {
-      log(`Root ${rootId} missing — resolving via flat container fallback`);
+      log(`Root ${rootId} missing - resolving via flat container fallback`);
       const fallbackVersion = await this.resolveVersionViaFlatContainer(
         endpoints.packageBaseAddress, rootId, bcVersion,
       );
@@ -515,7 +515,7 @@ export class NuGetService {
         this.evictOldestIfNeeded(this.registrationCache, CACHE_MAX_REGISTRATION_ENTRIES);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        log(`resolveDepTree: failed to fetch ${packageId} — ${msg}`);
+        log(`resolveDepTree: failed to fetch ${packageId} - ${msg}`);
         if (isRoot) {
           throw new Error(`Failed to fetch root package "${packageId}": ${msg}`);
         }
@@ -596,7 +596,7 @@ export class NuGetService {
         });
         return matching[0]; // highest matching version
       }
-      // No exact major match — return undefined
+      // No exact major match - return undefined
       return undefined;
     }
 
@@ -706,7 +706,7 @@ export class NuGetService {
         );
         data = raw.data.filter(pkg => !this.hasCountryInId(pkg.id));
       } else {
-        // "All countries" — plain search, no country filter
+        // "All countries" - plain search, no country filter
         const params = new URLSearchParams({
           q: searchQuery, skip: skip.toString(), take: take.toString(),
           prerelease: prerelease.toString(), semVerLevel: '2.0.0',
@@ -740,7 +740,7 @@ export class NuGetService {
       return response;
     }
 
-    // nuget.org — scope to BC packages using owner filter + post-filter
+    // nuget.org - scope to BC packages using owner filter + post-filter
     const queryLower = searchQuery.toLowerCase();
     const alreadyScoped = BC_PACKAGE_PREFIXES.some(p => queryLower.startsWith(p))
       || queryLower.includes('businesscentral')
@@ -790,7 +790,7 @@ export class NuGetService {
     return response;
   }
 
-  // ─── Package Versions ───
+  // Package Versions
 
   /** Fetch all registration leaves for a package, loading pages in parallel. */
   private async fetchAllLeaves(
@@ -833,7 +833,7 @@ export class NuGetService {
   }
 
   /**
-   * Returns the highest-versioned listed leaf — used as the canonical "latest" entry
+   * Returns the highest-versioned listed leaf - used as the canonical "latest" entry
    * for the package detail header. Sorting by version is more reliable than relying
    * on registration page order, which reflects insertion order, not version order.
    */
@@ -858,14 +858,14 @@ export class NuGetService {
     }
   }
 
-  // ─── Package Detail ───
+  // Package Detail
 
   async getPackageDetail(
     packageId: string,
     installedDeps: string[] = []
   ): Promise<PackageDetail | null> {
     try {
-      // Single fetch — extract both latest entry AND all versions from the same data
+      // Single fetch - extract both latest entry AND all versions from the same data
       const { allLeaves } = await this.fetchAllLeaves(packageId);
       if (allLeaves.length === 0) { return null; }
 
@@ -904,14 +904,14 @@ export class NuGetService {
     }
   }
 
-  // ─── Download URL ───
+  // Download URL
 
   getDownloadUrl(packageId: string, version: string): string {
     const lowerPkgId = packageId.toLowerCase();
     const lowerVersion = version.toLowerCase();
 
     if (this.currentFeed.isBCDedicated) {
-      // Azure DevOps flat container — use the discovered packageBaseAddress
+      // Azure DevOps flat container - use the discovered packageBaseAddress
       const cached = this.endpointCache.get(this.currentFeed.url);
       if (cached) {
         return `${cached.packageBaseAddress}${lowerPkgId}/${lowerVersion}/${lowerPkgId}.${lowerVersion}.nupkg`;
@@ -922,7 +922,7 @@ export class NuGetService {
     return `https://api.nuget.org/v3-flatcontainer/${lowerPkgId}/${lowerVersion}/${lowerPkgId}.${lowerVersion}.nupkg`;
   }
 
-  // ─── Helpers ───
+  // Helpers
 
   mapSearchResultToSummary(
     result: NuGetSearchResult,
@@ -943,7 +943,7 @@ export class NuGetService {
           break;
         }
       }
-      // Platform and Application don't have GUIDs in their IDs — match by name
+      // Platform and Application don't have GUIDs in their IDs - match by name
       if (!isRecommended && hasPlatformDep && lower.startsWith('microsoft.platform.')) {
         isRecommended = true;
       }
@@ -1098,7 +1098,7 @@ export class NuGetService {
           try {
             return await this.searchPackages.call(svc, query, 0, 100, prerelease, country, bcVersion);
           } catch (err) {
-            log(`searchAllFeeds: feed ${feed.id} failed — ${err instanceof Error ? err.message : String(err)}`);
+            log(`searchAllFeeds: feed ${feed.id} failed - ${err instanceof Error ? err.message : String(err)}`);
             return { data: [], totalHits: 0 } as NuGetSearchResponse;
           }
         })
@@ -1126,7 +1126,7 @@ export class NuGetService {
 
   /**
    * Quick core-only search: fires 5 targeted queries for well-known BC packages.
-   * Returns in ~1.5s — used for progressive rendering before full results arrive.
+   * Returns in ~1.5s - used for progressive rendering before full results arrive.
    */
   async searchCoreOnly(
     country?: string, bcVersion?: string, prerelease: boolean = false,
@@ -1304,7 +1304,7 @@ export class NuGetService {
     return all;
   }
 
-  // ─── HTTP Client ───
+  // HTTP Client
 
   private async httpGetJson<T>(url: string, retries = 1): Promise<T> {
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -1316,7 +1316,7 @@ export class NuGetService {
           || msg.includes('ETIMEDOUT') || msg.includes('ENOTFOUND')
           || msg.includes('timeout');
         if (isRetryable && attempt < retries) {
-          log(`HTTP retry ${attempt + 1}/${retries} for ${url} — ${msg}`);
+          log(`HTTP retry ${attempt + 1}/${retries} for ${url} - ${msg}`);
           await new Promise(r => setTimeout(r, HTTP_RETRY_BASE_MS * (attempt + 1)));
           continue;
         }
@@ -1370,7 +1370,7 @@ export class NuGetService {
           || msg.includes('ETIMEDOUT') || msg.includes('ENOTFOUND')
           || msg.includes('timeout');
         if (isRetryable && attempt < retries) {
-          log(`Download retry ${attempt + 1}/${retries} for ${url.substring(0, 80)}... — ${msg}`);
+          log(`Download retry ${attempt + 1}/${retries} for ${url.substring(0, 80)}... - ${msg}`);
           await new Promise(r => setTimeout(r, DOWNLOAD_RETRY_BASE_MS * (attempt + 1)));
           continue;
         }

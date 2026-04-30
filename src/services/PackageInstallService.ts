@@ -1,4 +1,4 @@
-import * as vscode from 'vscode';
+﻿import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import AdmZip from 'adm-zip';
@@ -87,7 +87,7 @@ export class PackageInstallService {
           const extracted = this.extractAppFiles(buffer, targetDir, packageId, version);
 
           if (extracted.length === 0) {
-            // No .app found — save .nupkg as fallback
+            // No .app found - save .nupkg as fallback
             const fallbackPath = path.join(targetDir, `${packageId}.${version}.nupkg`);
             fs.writeFileSync(fallbackPath, buffer);
             return {

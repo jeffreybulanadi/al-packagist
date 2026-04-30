@@ -1,4 +1,4 @@
-import { randomBytes } from 'crypto';
+﻿import { randomBytes } from 'crypto';
 
 /**
  * Generates a cryptographically secure nonce for use in Content Security Policy headers.

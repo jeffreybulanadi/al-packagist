@@ -1,11 +1,11 @@
-import * as vscode from 'vscode';
+﻿import * as vscode from 'vscode';
 import { ALProjectService } from '../services/ALProjectService';
 import { ALAppJson, ALDependency, InstalledPackageInfo } from '../models/types';
 import { PackageInstallService } from '../services/PackageInstallService';
 import { log } from '../extension';
 
 /**
- * CodeLens provider for app.json — shows Installed / Outdated / Missing
+ * CodeLens provider for app.json - shows Installed / Outdated / Missing
  * badges above each dependency entry.
  */
 export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
@@ -52,7 +52,7 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
       manifestMap.set(info.packageId.toLowerCase(), info);
     }
 
-    // Compute all dependency statuses once — reused for per-dep lenses and the summary
+    // Compute all dependency statuses once - reused for per-dep lenses and the summary
     type DepStatus = ReturnType<typeof this.getDependencyStatus>;
     const statuses = new Map<string, DepStatus>(
       appJson.dependencies.map(dep => [dep.id, this.getDependencyStatus(dep, manifestMap)])
@@ -67,18 +67,18 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
 
       if (status.state === 'installed') {
         lenses.push(new vscode.CodeLens(range, {
-          title: `$(check) Installed — v${status.installedVersion}`,
+          title: `$(check) Installed - v${status.installedVersion}`,
           command: '',
         }));
       } else if (status.state === 'outdated') {
         lenses.push(new vscode.CodeLens(range, {
-          title: `$(arrow-up) Outdated — v${status.installedVersion} → v${status.latestVersion}`,
+          title: `$(arrow-up) Outdated - v${status.installedVersion} -> v${status.latestVersion}`,
           command: 'alPackagist.openBrowser',
           tooltip: 'Open AL Packagist to update',
         }));
       } else {
         lenses.push(new vscode.CodeLens(range, {
-          title: '$(circle-slash) Missing — Click to restore',
+          title: '$(circle-slash) Missing - Click to restore',
           command: 'alPackagist.restorePackages',
           tooltip: 'Restore all missing packages',
         }));
@@ -126,7 +126,7 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
 
     for (const [pkgId, info] of manifestMap) {
       if (pkgId.includes(depGuid)) {
-        // Found a matching installed package — check version
+        // Found a matching installed package - check version
         const depMajor = parseInt(dep.version.split('.')[0], 10);
         const installedMajor = parseInt(info.version.split('.')[0], 10);
         if (installedMajor < depMajor) {
