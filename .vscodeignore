@@ -14,3 +14,6 @@ media/**
 .github/**
 test/**
 out/**
+*.vsix
+*.txt
+package-lock.json

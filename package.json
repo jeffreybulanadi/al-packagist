@@ -13,6 +13,14 @@
     "Programming Languages",
     "Other"
   ],
+  "galleryBanner": {
+    "color": "#0f1117",
+    "theme": "dark"
+  },
+  "bugs": {
+    "url": "https://github.com/jeffreybulanadi/ALPackagist/issues"
+  },
+  "homepage": "https://github.com/jeffreybulanadi/ALPackagist#readme",
   "keywords": [
     "business central",
     "al",
