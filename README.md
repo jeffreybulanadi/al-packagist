@@ -4,7 +4,9 @@
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/jeffreybulanadi.al-packagist)](https://marketplace.visualstudio.com/items?itemName=jeffreybulanadi.al-packagist)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Browse and install Business Central symbol packages from VS Code. Supports any BC version from 14 up and 40+ country localizations.
+Not everyone is on the latest BC. A lot of customers are still on older on-premises versions, and when you need to set up a dev environment for them, the existing tools leave you on your own - they only cover recent builds.
+
+AL Packagist lets you browse and install symbol packages for any BC version from 14 up, across 40+ countries and regions, directly from VS Code. The version list comes live from Microsoft's artifact CDN so it stays current without needing an extension update.
 
 ## Features
 
