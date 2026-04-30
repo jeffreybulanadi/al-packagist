@@ -293,7 +293,9 @@ window.addEventListener('message', (event) => {
 });
 
 function onCatalogReady(p: { versions: DropdownOption[]; countries: DropdownOption[] }): void {
-  populateSelect(bcVersionSelect, p.versions, '26');
+  // Use the first (latest) version from catalog rather than a hardcoded default
+  const defaultVersion = p.versions.length > 0 ? p.versions[0].value : undefined;
+  populateSelect(bcVersionSelect, p.versions, defaultVersion);
   populateSelect(countrySelect, p.countries, 'w1');
 }
 

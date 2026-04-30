@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { ALAppJson, ALDependency } from '../models/types';
+import { log } from '../extension';
 
 export class ALProjectService {
   private appJson: ALAppJson | null = null;
@@ -17,8 +18,12 @@ export class ALProjectService {
   private setupFileWatcher(): void {
     this.fileWatcher = vscode.workspace.createFileSystemWatcher('**/app.json');
 
-    this.fileWatcher.onDidChange(() => this.reload());
-    this.fileWatcher.onDidCreate(() => this.reload());
+    this.fileWatcher.onDidChange(() => this.reload().catch(err =>
+      log(`[ALProjectService] Reload on change failed: ${err instanceof Error ? err.message : String(err)}`)
+    ));
+    this.fileWatcher.onDidCreate(() => this.reload().catch(err =>
+      log(`[ALProjectService] Reload on create failed: ${err instanceof Error ? err.message : String(err)}`)
+    ));
     this.fileWatcher.onDidDelete(() => {
       this.appJson = null;
       this.appJsonPath = null;
@@ -53,7 +58,7 @@ export class ALProjectService {
       const content = fs.readFileSync(this.appJsonPath, 'utf-8');
       this.appJson = JSON.parse(content) as ALAppJson;
     } catch (error) {
-      console.error('AL Packagist: Failed to parse app.json', error);
+      log(`[ALProjectService] Failed to parse app.json: ${error instanceof Error ? error.message : String(error)}`);
       this.appJson = null;
     }
   }
@@ -134,7 +139,7 @@ export class ALProjectService {
       await this.reload();
       return true;
     } catch (error) {
-      console.error('AL Packagist: Failed to update app.json', error);
+      log(`[ALProjectService] Failed to update app.json: ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }
   }

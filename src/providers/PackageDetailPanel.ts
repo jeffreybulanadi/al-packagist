@@ -3,6 +3,7 @@ import { NuGetService } from '../services/NuGetService';
 import { ALProjectService } from '../services/ALProjectService';
 import { PackageInstallService } from '../services/PackageInstallService';
 import { PackageDetail, WebviewMessage } from '../models/types';
+import { getNonce } from '../utils/nonce';
 
 export class PackageDetailPanel {
   public static readonly viewType = 'alPackagist.packageDetail';
@@ -531,13 +532,4 @@ export class PackageDetailPanel {
 </body>
 </html>`;
   }
-}
-
-function getNonce(): string {
-  let text = '';
-  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  for (let i = 0; i < 32; i++) {
-    text += possible.charAt(Math.floor(Math.random() * possible.length));
-  }
-  return text;
 }

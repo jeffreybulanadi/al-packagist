@@ -158,7 +158,7 @@ function onInstalled(): void {
 // ─── Helpers ───
 function meta(label: string, value: string): void {
   const dt = document.createElement('dt'); dt.textContent = label;
-  const dd = document.createElement('dd'); dd.innerHTML = value;
+  const dd = document.createElement('dd'); dd.textContent = value;
   metaEl.append(dt, dd);
 }
 function fmt(n: number): string {

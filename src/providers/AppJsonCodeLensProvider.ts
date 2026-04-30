@@ -18,11 +18,13 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
     private alProjectService: ALProjectService,
     private installService: PackageInstallService,
   ) {
-    // Refresh CodeLens when project changes or .alpackages changes
+    // Store the watcher itself so it gets disposed along with the provider
+    const watcher = vscode.workspace.createFileSystemWatcher('**/.alpackages/*.app');
     this.disposables.push(
       this.alProjectService.onDidChangeProject(() => this._onDidChangeCodeLenses.fire()),
-      vscode.workspace.createFileSystemWatcher('**/.alpackages/*.app', false, false, false)
-        .onDidCreate(() => this._onDidChangeCodeLenses.fire()),
+      watcher,
+      watcher.onDidCreate(() => this._onDidChangeCodeLenses.fire()),
+      watcher.onDidDelete(() => this._onDidChangeCodeLenses.fire()),
     );
   }
 
@@ -50,12 +52,18 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
       manifestMap.set(info.packageId.toLowerCase(), info);
     }
 
+    // Compute all dependency statuses once — reused for per-dep lenses and the summary
+    type DepStatus = ReturnType<typeof this.getDependencyStatus>;
+    const statuses = new Map<string, DepStatus>(
+      appJson.dependencies.map(dep => [dep.id, this.getDependencyStatus(dep, manifestMap)])
+    );
+
     // Find each dependency block in the JSON text
     for (const dep of appJson.dependencies) {
       const range = this.findDependencyRange(document, dep);
       if (!range) { continue; }
 
-      const status = this.getDependencyStatus(dep, manifestMap);
+      const status = statuses.get(dep.id)!;
 
       if (status.state === 'installed') {
         lenses.push(new vscode.CodeLens(range, {
@@ -88,7 +96,7 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
       let missing = 0;
 
       for (const dep of appJson.dependencies) {
-        const s = this.getDependencyStatus(dep, manifestMap);
+        const s = statuses.get(dep.id)!;
         if (s.state === 'installed') { installed++; }
         else if (s.state === 'outdated') { outdated++; }
         else { missing++; }

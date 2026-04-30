@@ -6,6 +6,8 @@ import { BCArtifactsService } from '../services/BCArtifactsService';
 import { WebviewMessage, PackageSummary, PackageDetail, UpdateInfo, NuGetSearchResponse } from '../models/types';
 import { PackageDetailPanel } from './PackageDetailPanel';
 import { log } from '../extension';
+import { getNonce } from '../utils/nonce';
+import { isNewerVersion } from '../utils/version';
 
 export class SidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'alPackagist.sidebar';
@@ -44,7 +46,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       ],
     };
 
-    webviewView.options = { retainContextWhenHidden: true };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (webviewView as any).options = { retainContextWhenHidden: true };
 
     webviewView.webview.html = this.getHtml(webviewView.webview);
 
@@ -55,9 +58,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     );
 
     this.sendThemeInfo();
-    vscode.window.onDidChangeActiveColorTheme(() => {
-      this.sendThemeInfo();
-    });
+    this.context.subscriptions.push(
+      vscode.window.onDidChangeActiveColorTheme(() => this.sendThemeInfo())
+    );
   }
 
   private async handleMessage(message: WebviewMessage): Promise<void> {
@@ -466,29 +469,33 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         return;
       }
 
-      let installed = 0;
       const total = corePackages.length;
+      this.view?.webview.postMessage({
+        type: 'installAllCoreProgress',
+        payload: { status: 'installing', current: `Installing ${total} packages...`, installed: 0, total },
+      });
 
-      for (const pkg of corePackages) {
-        log(`Installing ${pkg.id} @ ${pkg.version}...`);
-        this.view?.webview.postMessage({
-          type: 'installAllCoreProgress',
-          payload: { status: 'installing', current: pkg.id, installed, total },
-        });
+      const installResults = await Promise.allSettled(
+        corePackages.map(async pkg => {
+          log(`Installing ${pkg.id} @ ${pkg.version}...`);
+          const result = await this.installService.installPackage(pkg.id, pkg.version);
+          if (result.success) {
+            log(`  ✓ ${pkg.id} installed`);
+            this.view?.webview.postMessage({
+              type: 'installed',
+              payload: { packageId: pkg.id, version: pkg.version },
+            });
+          } else {
+            log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
+            vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
+          }
+          return result;
+        })
+      );
 
-        const result = await this.installService.installPackage(pkg.id, pkg.version);
-        if (result.success) {
-          installed++;
-          log(`  ✓ ${pkg.id} installed`);
-          this.view?.webview.postMessage({
-            type: 'installed',
-            payload: { packageId: pkg.id, version: pkg.version },
-          });
-        } else {
-          log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
-          vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
-        }
-      }
+      const installed = installResults.filter(
+        r => r.status === 'fulfilled' && r.value.success
+      ).length;
 
       log(`Install All Core complete: ${installed}/${total}`);
       vscode.window.showInformationMessage(
@@ -570,35 +577,35 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         return;
       }
 
+      const total = corePackages.length;
+      this.view?.webview.postMessage({
+        type: 'setupProjectProgress',
+        payload: { status: 'installing', current: `Setting up ${total} packages...`, installed: 0, total, skipped: 0 },
+      });
+
+      const setupResults = await Promise.allSettled(
+        corePackages.map(async pkg => {
+          if (this.installService.isPackageDownloaded(pkg.id, pkg.version)) {
+            log(`  ⊘ ${pkg.id} already installed, skipping`);
+            return { skipped: true as const, pkg };
+          }
+          const result = await this.installService.installPackage(pkg.id, pkg.version);
+          if (result.success) {
+            log(`  ✓ ${pkg.id} installed`);
+          } else {
+            log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
+            vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
+          }
+          return { skipped: false as const, pkg, result };
+        })
+      );
+
       let installed = 0;
       let skipped = 0;
-      const total = corePackages.length;
-
-      for (const pkg of corePackages) {
-        // Skip already installed packages
-        if (this.installService.isPackageDownloaded(pkg.id, pkg.version)) {
-          skipped++;
-          log(`  ⊘ ${pkg.id} already installed, skipping`);
-          this.view?.webview.postMessage({
-            type: 'setupProjectProgress',
-            payload: { status: 'installing', current: `${pkg.id} (skipped)`, installed, total, skipped },
-          });
-          continue;
-        }
-
-        this.view?.webview.postMessage({
-          type: 'setupProjectProgress',
-          payload: { status: 'installing', current: pkg.id, installed, total, skipped },
-        });
-
-        const result = await this.installService.installPackage(pkg.id, pkg.version);
-        if (result.success) {
-          installed++;
-          log(`  ✓ ${pkg.id} installed`);
-        } else {
-          log(`  ✗ ${pkg.id} FAILED: ${result.message}`);
-          vscode.window.showWarningMessage(`Failed: ${pkg.id} — ${result.message}`);
-        }
+      for (const r of setupResults) {
+        if (r.status === 'rejected') { continue; }
+        if (r.value.skipped) { skipped++; }
+        else if (r.value.result?.success) { installed++; }
       }
 
       log(`Setup Project complete: ${installed} installed, ${skipped} skipped, ${total} total`);
@@ -642,6 +649,37 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     await this.handleCheckUpdates(false);
   }
 
+  /** Resolves all available updates in parallel for the currently installed package manifest. */
+  private async resolveUpdates(): Promise<UpdateInfo[]> {
+    const manifest = this.installService.getInstalledManifest();
+    if (manifest.length === 0) { return []; }
+
+    const results = await Promise.allSettled(
+      manifest.map(async pkg => {
+        const latest = await this.nugetService.getLatestVersionForPackage(pkg.packageId);
+        return { pkg, latest };
+      })
+    );
+
+    const updates: UpdateInfo[] = [];
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        log(`  Update check failed: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
+        continue;
+      }
+      const { pkg, latest } = result.value;
+      if (latest && latest !== pkg.version && this.isNewerVersion(latest, pkg.version)) {
+        updates.push({
+          packageId: pkg.packageId,
+          installedVersion: pkg.version,
+          latestVersion: latest,
+          fileName: pkg.fileName,
+        });
+      }
+    }
+    return updates;
+  }
+
   private async handleCheckUpdates(silent = false): Promise<void> {
     const manifest = this.installService.getInstalledManifest();
     if (manifest.length === 0) {
@@ -658,30 +696,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       payload: { status: 'checking', checked: 0, total: manifest.length },
     });
 
-    const updates: UpdateInfo[] = [];
-    let checked = 0;
-
-    for (const pkg of manifest) {
-      try {
-        const latest = await this.nugetService.getLatestVersionForPackage(pkg.packageId);
-        if (latest && latest !== pkg.version && this.isNewerVersion(latest, pkg.version)) {
-          updates.push({
-            packageId: pkg.packageId,
-            installedVersion: pkg.version,
-            latestVersion: latest,
-            fileName: pkg.fileName,
-          });
-        }
-      } catch (err) {
-        log(`  Update check failed for ${pkg.packageId}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-
-      checked++;
-      this.view?.webview.postMessage({
-        type: 'updateCheckProgress',
-        payload: { status: 'checking', checked, total: manifest.length },
-      });
-    }
+    const updates = await this.resolveUpdates();
 
     log(`Update check complete: ${updates.length} updates available`);
     await this.context.globalState.update(SidebarProvider.LAST_UPDATE_CHECK_KEY, Date.now());
@@ -695,15 +710,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private isNewerVersion(latest: string, installed: string): boolean {
-    const l = latest.split('.').map(Number);
-    const i = installed.split('.').map(Number);
-    for (let idx = 0; idx < Math.max(l.length, i.length); idx++) {
-      const lv = l[idx] || 0;
-      const iv = i[idx] || 0;
-      if (lv > iv) { return true; }
-      if (lv < iv) { return false; }
-    }
-    return false;
+    return isNewerVersion(latest, installed);
   }
 
   private async handleUpdatePackage(packageId: string, version: string): Promise<void> {
@@ -719,18 +726,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async handleUpdateAll(): Promise<void> {
-    // First get current updates
-    const manifest = this.installService.getInstalledManifest();
-    const updates: { packageId: string; version: string }[] = [];
-
-    for (const pkg of manifest) {
-      try {
-        const latest = await this.nugetService.getLatestVersionForPackage(pkg.packageId);
-        if (latest && latest !== pkg.version && this.isNewerVersion(latest, pkg.version)) {
-          updates.push({ packageId: pkg.packageId, version: latest });
-        }
-      } catch { /* skip */ }
-    }
+    const updates = await this.resolveUpdates();
 
     if (updates.length === 0) {
       vscode.window.showInformationMessage('All packages are up to date!');
@@ -738,11 +734,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
 
     log(`Updating all: ${updates.length} packages`);
-    let success = 0;
-    for (const upd of updates) {
-      const result = await this.installService.installPackage(upd.packageId, upd.version);
-      if (result.success) { success++; }
-    }
+    const updateResults = await Promise.allSettled(
+      updates.map(upd => this.installService.installPackage(upd.packageId, upd.latestVersion))
+    );
+    const success = updateResults.filter(r => r.status === 'fulfilled' && r.value.success).length;
     vscode.window.showInformationMessage(`Updated ${success}/${updates.length} packages.`);
     await this.handleCheckUpdates();
   }
@@ -1375,11 +1370,3 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 }
 
-function getNonce(): string {
-  let text = '';
-  const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  for (let i = 0; i < 32; i++) {
-    text += possible.charAt(Math.floor(Math.random() * possible.length));
-  }
-  return text;
-}

@@ -27,8 +27,19 @@ interface CachedEndpoints {
 
 const CACHE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours — BC packages rarely change
 
+// ─── HTTP tuning constants ───
+const MAX_SOCKETS = 10;
+const SOCKET_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 25_000;
+const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
+const HTTP_RETRY_BASE_MS = 500;
+const DOWNLOAD_RETRY_BASE_MS = 1_500;
+const MAX_REDIRECT_DEPTH = 5;
+const CACHE_MAX_REGISTRATION_ENTRIES = 200;
+const CACHE_MAX_ENDPOINT_ENTRIES = 50;
+
 // Reuse TCP connections across requests (massive speedup for sequential calls)
-const keepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: 10, timeout: 15_000 });
+const keepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: MAX_SOCKETS, timeout: SOCKET_TIMEOUT_MS });
 
 // Known BC package prefixes — used only for nuget.org filtering
 const BC_PACKAGE_PREFIXES = [
@@ -130,16 +141,19 @@ export class NuGetService {
         }
       }
 
-      // Phase 3: Pre-warm popular countries lazily (low priority, staggered)
+      // Phase 3: Pre-warm popular countries in parallel (low priority background work)
       const popular = ['us', 'au', 'gb', 'ca', 'de', 'nl'];
-      for (const cc of popular) {
-        if (cc === defaultCountry) { continue; }
-        const browseKey = `browse|ms-symbols|false|${cc}|`;
-        if (!this.searchCache.has(browseKey)) {
-          await new Promise(r => setTimeout(r, 2000)); // stagger to avoid server pressure
-          await this.searchPackages('', 0, 20, false, cc).catch(() => {});
-          log(`[prewarm] Country '${cc}' cached`);
-        }
+      const toWarm = popular.filter(cc =>
+        cc !== defaultCountry && !this.searchCache.has(`browse|ms-symbols|false|${cc}|`)
+      );
+      if (toWarm.length > 0) {
+        await Promise.allSettled(
+          toWarm.map(cc =>
+            this.searchPackages('', 0, 20, false, cc)
+              .then(() => log(`[prewarm] Country '${cc}' cached`))
+              .catch(() => {})
+          )
+        );
       }
     } catch { /* non-critical */ }
   }
@@ -352,9 +366,6 @@ export class NuGetService {
 
   // ─── Search ───
 
-  /** The root package from which all core symbol dependencies are discovered. */
-  private static readonly ROOT_PACKAGE = 'Microsoft.Application';
-
   /**
    * Resolve core symbol packages by walking the NuGet dependency tree.
    * Starts from Microsoft.Application.symbols (the root) and recursively
@@ -382,8 +393,9 @@ export class NuGetService {
 
     // Recursively walk the dependency tree from the root
     const resolved = new Map<string, string>(); // packageId -> version
+    const inFlight = new Set<string>();
     try {
-      await this.resolveDepTree(endpoints.registrationsBaseUrl, rootId, bcVersion, resolved, true);
+      await this.resolveDepTree(endpoints.registrationsBaseUrl, rootId, bcVersion, resolved, inFlight, true);
     } catch (err) {
       // Root fetch failed — log but continue (app.json deps may still resolve below)
       log(`Root tree walk failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -408,9 +420,9 @@ export class NuGetService {
         if (!alreadyResolved) {
           // Try with GUID first (more specific), fall back to without
           extraPromises.push(
-            this.resolveDepTree(endpoints.registrationsBaseUrl, withGuid, bcVersion, resolved)
+            this.resolveDepTree(endpoints.registrationsBaseUrl, withGuid, bcVersion, resolved, inFlight)
               .catch(() =>
-                this.resolveDepTree(endpoints.registrationsBaseUrl, baseName, bcVersion, resolved)
+                this.resolveDepTree(endpoints.registrationsBaseUrl, baseName, bcVersion, resolved, inFlight)
               )
               .catch(() => { /* not found — skip silently */ })
           );
@@ -435,6 +447,7 @@ export class NuGetService {
     }
 
     log(`resolveCorePackages: ${resolved.size} packages resolved`);
+    this.persistRegistrations(); // Batch: persist once after full tree is resolved
     return [...resolved.entries()].map(([id, version]) => ({ id, version }));
   }
 
@@ -474,12 +487,18 @@ export class NuGetService {
     packageId: string,
     bcVersion: string | undefined,
     resolved: Map<string, string>,
+    inFlight: Set<string>,
     isRoot: boolean = false,
+    depth: number = 0,
   ): Promise<void> {
-    // Skip if already visited
-    if (resolved.has(packageId.toLowerCase())) {
+    const key = packageId.toLowerCase();
+    // Skip if already resolved or currently being fetched by another branch
+    if (resolved.has(key) || inFlight.has(key)) { return; }
+    if (depth > 20) {
+      log(`resolveDepTree: depth limit reached for ${packageId}`);
       return;
     }
+    inFlight.add(key);
 
     const regUrl = `${registrationsBaseUrl}${packageId.toLowerCase()}/index.json`;
 
@@ -492,7 +511,7 @@ export class NuGetService {
       try {
         index = await this.httpGetJson<NuGetRegistrationIndex>(regUrl);
         this.registrationCache.set(regUrl, { data: index, timestamp: Date.now() });
-        this.persistRegistrations();
+        this.evictOldestIfNeeded(this.registrationCache, CACHE_MAX_REGISTRATION_ENTRIES);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         log(`resolveDepTree: failed to fetch ${packageId} — ${msg}`);
@@ -522,7 +541,7 @@ export class NuGetService {
     // Recurse into dependencies
     const deps = entry.catalogEntry.dependencyGroups?.[0]?.dependencies ?? [];
     const childPromises = deps.map(dep =>
-      this.resolveDepTree(registrationsBaseUrl, dep.id, bcVersion, resolved)
+      this.resolveDepTree(registrationsBaseUrl, dep.id, bcVersion, resolved, inFlight, false, depth + 1)
     );
     await Promise.all(childPromises);
   }
@@ -537,20 +556,23 @@ export class NuGetService {
     bcVersion: string | undefined,
     registrationsBaseUrl: string,
   ): Promise<NuGetRegistrationLeaf | undefined> {
-    // Collect all leaves, fetching pages that aren't inlined
-    const allLeaves: NuGetRegistrationLeaf[] = [];
-    for (const page of index.items) {
-      if (page.items && page.items.length > 0) {
-        allLeaves.push(...page.items);
-      } else if (page['@id']) {
-        try {
-          const fullPage = await this.httpGetJson<NuGetRegistrationPage>(page['@id']);
-          if (fullPage.items) { allLeaves.push(...fullPage.items); }
-        } catch (err) {
-          log(`findVersionEntry: failed to fetch page ${page['@id']} — ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-    }
+    // Collect inlined leaves immediately; fetch non-inlined pages in parallel
+    const inlinedLeaves = index.items
+      .filter(p => p.items && p.items.length > 0)
+      .flatMap(p => p.items!);
+
+    const nonInlinedIds = index.items
+      .filter(p => !(p.items && p.items.length > 0) && p['@id'])
+      .map(p => p['@id'] as string);
+
+    const fetchedResults = await Promise.allSettled(
+      nonInlinedIds.map(id => this.httpGetJson<NuGetRegistrationPage>(id))
+    );
+    const fetchedLeaves = fetchedResults
+      .filter((r): r is PromiseFulfilledResult<NuGetRegistrationPage> => r.status === 'fulfilled')
+      .flatMap(r => r.value.items ?? []);
+
+    const allLeaves = [...inlinedLeaves, ...fetchedLeaves];
 
     if (allLeaves.length === 0) { return undefined; }
 
@@ -640,11 +662,12 @@ export class NuGetService {
 
         // Filter by BC major version if specified
         if (bcVersion && bcVersion !== 'latest') {
-          data = data.filter(pkg => this.hasMatchingVersion(pkg, bcVersion));
-          for (const pkg of data) {
-            const match = this.bestVersionMatch(pkg, bcVersion);
-            if (match) { pkg.version = match; }
-          }
+          data = data
+            .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
+            .map(pkg => {
+              const match = this.bestVersionMatch(pkg, bcVersion);
+              return match ? { ...pkg, version: match } : pkg;
+            });
         }
 
         // Sort: core packages first, then alphabetically
@@ -695,11 +718,12 @@ export class NuGetService {
 
       // Filter by BC major version if specified
       if (bcVersion && bcVersion !== 'latest') {
-        data = data.filter(pkg => this.hasMatchingVersion(pkg, bcVersion));
-        for (const pkg of data) {
-          const match = this.bestVersionMatch(pkg, bcVersion);
-          if (match) { pkg.version = match; }
-        }
+        data = data
+          .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
+          .map(pkg => {
+            const match = this.bestVersionMatch(pkg, bcVersion);
+            return match ? { ...pkg, version: match } : pkg;
+          });
       }
 
       // Sort: core packages first, then alphabetically
@@ -991,6 +1015,21 @@ export class NuGetService {
     }
   }
 
+  dispose(): void {
+    keepAliveAgent.destroy();
+  }
+
+  private evictOldestIfNeeded<V extends { timestamp: number }>(
+    cache: Map<string, V>,
+    maxSize: number,
+  ): void {
+    if (cache.size <= maxSize) { return; }
+    const oldest = [...cache.entries()]
+      .sort((a, b) => a[1].timestamp - b[1].timestamp)
+      .slice(0, cache.size - maxSize);
+    for (const [key] of oldest) { cache.delete(key); }
+  }
+
   /**
    * Get the latest available version for a specific package ID.
    * Uses the flat container API for speed.
@@ -1247,7 +1286,7 @@ export class NuGetService {
           || msg.includes('timeout');
         if (isRetryable && attempt < retries) {
           log(`HTTP retry ${attempt + 1}/${retries} for ${url} — ${msg}`);
-          await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
+          await new Promise(r => setTimeout(r, HTTP_RETRY_BASE_MS * (attempt + 1)));
           continue;
         }
         throw err;
@@ -1256,7 +1295,7 @@ export class NuGetService {
     throw new Error(`Failed after ${retries + 1} attempts: ${url}`);
   }
 
-  private httpGetJsonOnce<T>(url: string): Promise<T> {
+  private httpGetJsonOnce<T>(url: string, redirectsLeft = MAX_REDIRECT_DEPTH): Promise<T> {
     return new Promise((resolve, reject) => {
       const isHttps = url.startsWith('https');
       const client = isHttps ? https : http;
@@ -1264,7 +1303,11 @@ export class NuGetService {
         : { headers: { 'Accept': 'application/json' } };
       const request = client.get(url, options, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          this.httpGetJsonOnce<T>(res.headers.location).then(resolve).catch(reject);
+          if (redirectsLeft <= 0) {
+            reject(new Error(`Too many redirects for ${url}`));
+            return;
+          }
+          this.httpGetJsonOnce<T>(res.headers.location, redirectsLeft - 1).then(resolve).catch(reject);
           return;
         }
         if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
@@ -1279,7 +1322,7 @@ export class NuGetService {
         });
       });
       request.on('error', reject);
-      request.setTimeout(25_000, () => {
+      request.setTimeout(REQUEST_TIMEOUT_MS, () => {
         request.destroy();
         reject(new Error(`Request timeout for ${url}`));
       });
@@ -1297,7 +1340,7 @@ export class NuGetService {
           || msg.includes('timeout');
         if (isRetryable && attempt < retries) {
           log(`Download retry ${attempt + 1}/${retries} for ${url.substring(0, 80)}... — ${msg}`);
-          await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+          await new Promise(r => setTimeout(r, DOWNLOAD_RETRY_BASE_MS * (attempt + 1)));
           continue;
         }
         throw err;
@@ -1321,7 +1364,7 @@ export class NuGetService {
         const chunks: Buffer[] = [];
         // Use an idle timeout: reset on every chunk so large files don't timeout
         // while actively downloading. 30s of no data = stalled connection.
-        let idleTimer = setTimeout(onIdle, 30000);
+        let idleTimer = setTimeout(onIdle, DOWNLOAD_IDLE_TIMEOUT_MS);
         function onIdle() {
           request.destroy();
           reject(new Error(`Download stalled (no data for 30s) for ${url}`));
@@ -1329,7 +1372,7 @@ export class NuGetService {
         res.on('data', chunk => {
           chunks.push(chunk);
           clearTimeout(idleTimer);
-          idleTimer = setTimeout(onIdle, 30000);
+          idleTimer = setTimeout(onIdle, DOWNLOAD_IDLE_TIMEOUT_MS);
         });
         res.on('end', () => {
           clearTimeout(idleTimer);
