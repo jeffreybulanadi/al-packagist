@@ -107,7 +107,7 @@ function init(): void {
   searchInput.addEventListener('input', () => {
     if (debounce) { clearTimeout(debounce); }
     searchWrap.classList.add('busy');
-    debounce = setTimeout(() => { searchWrap.classList.remove('busy'); browse(); }, 400);
+    debounce = setTimeout(() => { searchWrap.classList.remove('busy'); browse(); }, 300);
   });
   searchInput.addEventListener('keydown', (e: KeyboardEvent) => {
     if (e.key === 'Enter') {
