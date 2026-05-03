@@ -1306,7 +1306,7 @@ export class NuGetService {
 
   // HTTP Client
 
-  private async httpGetJson<T>(url: string, retries = 1): Promise<T> {
+  private async httpGetJson<T>(url: string, retries = 3): Promise<T> {
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
         return await this.httpGetJsonOnce<T>(url);
@@ -1316,8 +1316,9 @@ export class NuGetService {
           || msg.includes('ETIMEDOUT') || msg.includes('ENOTFOUND')
           || msg.includes('timeout');
         if (isRetryable && attempt < retries) {
-          log(`HTTP retry ${attempt + 1}/${retries} for ${url} - ${msg}`);
-          await new Promise(r => setTimeout(r, HTTP_RETRY_BASE_MS * (attempt + 1)));
+          const delay = Math.min(4000, HTTP_RETRY_BASE_MS * (2 ** attempt)) + Math.floor(Math.random() * 250);
+          log(`HTTP retry ${attempt + 1}/${retries} for ${url} in ${delay}ms - ${msg}`);
+          await new Promise(r => setTimeout(r, delay));
           continue;
         }
         throw err;
