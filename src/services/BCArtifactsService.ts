@@ -1,6 +1,7 @@
 import * as https from 'https';
 import * as vscode from 'vscode';
 import { log } from '../extension';
+import { compareVersions } from '../utils/version';
 
 const agent = new https.Agent({ keepAlive: true, maxSockets: 6, timeout: 15_000 });
 
@@ -224,14 +225,35 @@ export class BCArtifactsService {
   }
 
   /**
-   * HTTPS GET returning parsed JSON.
+   * HTTPS GET returning parsed JSON, with exponential-backoff retry on transient errors.
    */
-  private httpGetJson<T>(url: string): Promise<T> {
+  private async httpGetJson<T>(url: string, retries = 3): Promise<T> {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await this.httpGetJsonOnce<T>(url);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isRetryable = msg.includes('EAI_AGAIN') || msg.includes('ECONNRESET')
+          || msg.includes('ETIMEDOUT') || msg.includes('ENOTFOUND')
+          || msg.includes('timeout');
+        if (isRetryable && attempt < retries) {
+          const delay = Math.min(4000, 500 * (2 ** attempt)) + Math.floor(Math.random() * 250);
+          log(`[BCArtifacts] HTTP retry ${attempt + 1}/${retries} for ${url} in ${delay}ms - ${msg}`);
+          await new Promise(r => setTimeout(r, delay));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error(`[BCArtifacts] Failed after ${retries + 1} attempts: ${url}`);
+  }
+
+  private httpGetJsonOnce<T>(url: string): Promise<T> {
     return new Promise((resolve, reject) => {
       const request = https.get(url, { agent, headers: { Accept: 'application/json' } }, (res) => {
         // Follow redirects
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          this.httpGetJson<T>(res.headers.location).then(resolve).catch(reject);
+          this.httpGetJsonOnce<T>(res.headers.location).then(resolve).catch(reject);
           return;
         }
         if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
@@ -242,7 +264,7 @@ export class BCArtifactsService {
         res.on('data', chunk => { data += chunk; });
         res.on('end', () => {
           try { resolve(JSON.parse(data)); }
-          catch (e) { reject(new Error(`Failed to parse JSON from ${url}`)); }
+          catch { reject(new Error(`Failed to parse JSON from ${url}`)); }
         });
       });
       request.on('error', reject);
@@ -255,18 +277,6 @@ export class BCArtifactsService {
 }
 
 // Helpers
-
-/** Compare two version strings numerically (e.g., "27.0.38460.43409" vs "27.1.0.0") */
-function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const na = pa[i] || 0;
-    const nb = pb[i] || 0;
-    if (na !== nb) { return na - nb; }
-  }
-  return 0;
-}
 
 /** Map BC major version to release wave label */
 function getWaveLabel(major: number): string | undefined {
