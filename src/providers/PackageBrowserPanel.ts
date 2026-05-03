@@ -3,8 +3,10 @@ import { NuGetService } from '../services/NuGetService';
 import { ALProjectService } from '../services/ALProjectService';
 import { PackageInstallService } from '../services/PackageInstallService';
 import { BCArtifactsService } from '../services/BCArtifactsService';
-import { WebviewMessage, PackageSummary, PackageDetail, UpdateInfo, NuGetSearchResponse } from '../models/types';
+import { UpdateService } from '../services/UpdateService';
+import { WebviewMessage, PackageSummary, PackageDetail, NuGetSearchResponse } from '../models/types';
 import { log } from '../extension';
+import { FALLBACK_VERSIONS, FALLBACK_COUNTRIES } from '../utils/constants';
 
 export class PackageBrowserPanel {
   public static readonly viewType = 'alPackagist.browser';
@@ -41,6 +43,7 @@ export class PackageBrowserPanel {
     );
     PackageBrowserPanel.instance = new PackageBrowserPanel(
       panel, context, nugetService, alProjectService, installService, artifactsService,
+      new UpdateService(nugetService, installService),
     );
   }
 
@@ -51,6 +54,7 @@ export class PackageBrowserPanel {
     private alProjectService: ALProjectService,
     private installService: PackageInstallService,
     private artifactsService: BCArtifactsService,
+    private readonly updateService: UpdateService,
   ) {
     this.panel = panel;
 
@@ -154,44 +158,9 @@ export class PackageBrowserPanel {
   // Catalog Data
 
   private async sendCatalogData(): Promise<void> {
-    const fallbackVersions = [
-      { value: 'latest', label: 'Latest' },
-      { value: '27', label: 'BC 27 (2025 W2)' },
-      { value: '26', label: 'BC 26 (2025 W1)' },
-      { value: '25', label: 'BC 25 (2024 W2)' },
-      { value: '24', label: 'BC 24 (2024 W1)' },
-      { value: '23', label: 'BC 23 (2023 W2)' },
-      { value: '22', label: 'BC 22 (2023 W1)' },
-      { value: '21', label: 'BC 21 (2022 W2)' },
-      { value: '20', label: 'BC 20 (2022 W1)' },
-      { value: '19', label: 'BC 19 (2021 W2)' },
-      { value: '18', label: 'BC 18 (2021 W1)' },
-    ];
-    const fallbackCountries = [
-      { value: 'all', label: 'All countries' },
-      { value: 'w1', label: 'W1 (World)' },
-      { value: 'us', label: 'US - United States' },
-      { value: 'gb', label: 'GB - United Kingdom' },
-      { value: 'au', label: 'AU - Australia' },
-      { value: 'ca', label: 'CA - Canada' },
-      { value: 'de', label: 'DE - Germany' },
-      { value: 'fr', label: 'FR - France' },
-      { value: 'nl', label: 'NL - Netherlands' },
-      { value: 'dk', label: 'DK - Denmark' },
-      { value: 'it', label: 'IT - Italy' },
-      { value: 'es', label: 'ES - Spain' },
-      { value: 'at', label: 'AT - Austria' },
-      { value: 'be', label: 'BE - Belgium' },
-      { value: 'ch', label: 'CH - Switzerland' },
-      { value: 'nz', label: 'NZ - New Zealand' },
-      { value: 'se', label: 'SE - Sweden' },
-      { value: 'no', label: 'NO - Norway' },
-      { value: 'fi', label: 'FI - Finland' },
-    ];
-
     this.panel.webview.postMessage({
       type: 'catalogReady',
-      payload: { versions: fallbackVersions, countries: fallbackCountries },
+      payload: { versions: FALLBACK_VERSIONS, countries: FALLBACK_COUNTRIES },
     });
     this.panel.webview.postMessage({ type: 'feedReady' });
 
@@ -240,7 +209,7 @@ export class PackageBrowserPanel {
     const config = vscode.workspace.getConfiguration('alPackagist');
     const prerelease = config.get<boolean>('includePrerelease', false);
 
-    const mapResponse = (response: { data: any[]; totalHits: number }, reqCountry?: string): PackageSummary[] => {
+    const mapResponse = (response: NuGetSearchResponse, reqCountry?: string): PackageSummary[] => {
       const installedDeps = this.alProjectService.getDependencyIds();
       const appJsonDeps = this.alProjectService.getCurrentDependencies();
       const depGuids = appJsonDeps.map(d => d.id);
@@ -631,47 +600,12 @@ export class PackageBrowserPanel {
       payload: { status: 'checking', checked: 0, total: manifest.length },
     });
 
-    const updates: UpdateInfo[] = [];
-    let checked = 0;
-
-    for (const pkg of manifest) {
-      try {
-        const latest = await this.nugetService.getLatestVersionForPackage(pkg.packageId);
-        if (latest && latest !== pkg.version && this.isNewerVersion(latest, pkg.version)) {
-          updates.push({
-            packageId: pkg.packageId,
-            installedVersion: pkg.version,
-            latestVersion: latest,
-            fileName: pkg.fileName,
-          });
-        }
-      } catch (err) {
-        log(`  Update check failed for ${pkg.packageId}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-
-      checked++;
-      this.panel.webview.postMessage({
-        type: 'updateCheckProgress',
-        payload: { status: 'checking', checked, total: manifest.length },
-      });
-    }
+    const updates = await this.updateService.resolveUpdates();
 
     log(`Update check complete: ${updates.length} updates available`);
     this.panel.webview.postMessage({
       type: 'updatesAvailable', payload: { updates },
     });
-  }
-
-  private isNewerVersion(latest: string, installed: string): boolean {
-    const l = latest.split('.').map(Number);
-    const i = installed.split('.').map(Number);
-    for (let idx = 0; idx < Math.max(l.length, i.length); idx++) {
-      const lv = l[idx] || 0;
-      const iv = i[idx] || 0;
-      if (lv > iv) { return true; }
-      if (lv < iv) { return false; }
-    }
-    return false;
   }
 
   private async handleUpdatePackage(packageId: string, version: string): Promise<void> {
@@ -686,17 +620,7 @@ export class PackageBrowserPanel {
   }
 
   private async handleUpdateAll(): Promise<void> {
-    const manifest = this.installService.getInstalledManifest();
-    const updates: { packageId: string; version: string }[] = [];
-
-    for (const pkg of manifest) {
-      try {
-        const latest = await this.nugetService.getLatestVersionForPackage(pkg.packageId);
-        if (latest && latest !== pkg.version && this.isNewerVersion(latest, pkg.version)) {
-          updates.push({ packageId: pkg.packageId, version: latest });
-        }
-      } catch { /* skip */ }
-    }
+    const updates = await this.updateService.resolveUpdates();
 
     if (updates.length === 0) {
       vscode.window.showInformationMessage('All packages are up to date!');
@@ -706,7 +630,7 @@ export class PackageBrowserPanel {
     log(`Updating all: ${updates.length} packages`);
     let success = 0;
     for (const upd of updates) {
-      const result = await this.installService.installPackage(upd.packageId, upd.version);
+      const result = await this.installService.installPackage(upd.packageId, upd.latestVersion);
       if (result.success) { success++; }
     }
     vscode.window.showInformationMessage(`Updated ${success}/${updates.length} packages.`);

@@ -3,11 +3,12 @@ import { NuGetService } from '../services/NuGetService';
 import { ALProjectService } from '../services/ALProjectService';
 import { PackageInstallService } from '../services/PackageInstallService';
 import { BCArtifactsService } from '../services/BCArtifactsService';
-import { WebviewMessage, PackageSummary, PackageDetail, UpdateInfo, NuGetSearchResponse } from '../models/types';
+import { UpdateService } from '../services/UpdateService';
+import { WebviewMessage, PackageSummary, PackageDetail, NuGetSearchResponse } from '../models/types';
 import { PackageDetailPanel } from './PackageDetailPanel';
 import { log } from '../extension';
 import { getNonce } from '../utils/nonce';
-import { isNewerVersion } from '../utils/version';
+import { FALLBACK_VERSIONS, FALLBACK_COUNTRIES, LAST_UPDATE_CHECK_KEY } from '../utils/constants';
 
 export class SidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'alPackagist.sidebar';
@@ -16,6 +17,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private extensionUri: vscode.Uri;
   private currentFeedId = 'ms-symbols';
   private searchGeneration = 0;
+  private readonly updateService: UpdateService;
 
   constructor(
     private context: vscode.ExtensionContext,
@@ -25,6 +27,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     private artifactsService: BCArtifactsService,
   ) {
     this.extensionUri = context.extensionUri;
+    this.updateService = new UpdateService(nugetService, installService);
 
     this.alProjectService.onDidChangeProject(() => {
       this.sendAlProjectInfo();
@@ -142,45 +145,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
    */
   private async sendCatalogData(): Promise<void> {
     // Send hardcoded fallback IMMEDIATELY so the UI is usable within milliseconds
-    const fallbackVersions = [
-      { value: 'latest', label: 'Latest' },
-      { value: '27', label: 'BC 27 (2025 W2)' },
-      { value: '26', label: 'BC 26 (2025 W1)' },
-      { value: '25', label: 'BC 25 (2024 W2)' },
-      { value: '24', label: 'BC 24 (2024 W1)' },
-      { value: '23', label: 'BC 23 (2023 W2)' },
-      { value: '22', label: 'BC 22 (2023 W1)' },
-      { value: '21', label: 'BC 21 (2022 W2)' },
-      { value: '20', label: 'BC 20 (2022 W1)' },
-      { value: '19', label: 'BC 19 (2021 W2)' },
-      { value: '18', label: 'BC 18 (2021 W1)' },
-    ];
-    const fallbackCountries = [
-      { value: 'all', label: 'All countries' },
-      { value: 'w1', label: 'W1 (World)' },
-      { value: 'us', label: 'US - United States' },
-      { value: 'gb', label: 'GB - United Kingdom' },
-      { value: 'au', label: 'AU - Australia' },
-      { value: 'ca', label: 'CA - Canada' },
-      { value: 'de', label: 'DE - Germany' },
-      { value: 'fr', label: 'FR - France' },
-      { value: 'nl', label: 'NL - Netherlands' },
-      { value: 'dk', label: 'DK - Denmark' },
-      { value: 'it', label: 'IT - Italy' },
-      { value: 'es', label: 'ES - Spain' },
-      { value: 'at', label: 'AT - Austria' },
-      { value: 'be', label: 'BE - Belgium' },
-      { value: 'ch', label: 'CH - Switzerland' },
-      { value: 'nz', label: 'NZ - New Zealand' },
-      { value: 'se', label: 'SE - Sweden' },
-      { value: 'no', label: 'NO - Norway' },
-      { value: 'fi', label: 'FI - Finland' },
-    ];
-
-    // Instant UI - user can start searching NOW
     this.view?.webview.postMessage({
       type: 'catalogReady',
-      payload: { versions: fallbackVersions, countries: fallbackCountries },
+      payload: { versions: FALLBACK_VERSIONS, countries: FALLBACK_COUNTRIES },
     });
     this.view?.webview.postMessage({ type: 'feedReady' });
 
@@ -230,8 +197,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     const config = vscode.workspace.getConfiguration('alPackagist');
     const prerelease = config.get<boolean>('includePrerelease', false);
 
-    // Helper: map raw NuGet response to PackageSummary[] with install status
-    const mapResponse = (response: { data: any[]; totalHits: number }, reqCountry?: string): PackageSummary[] => {
+    const mapResponse = (response: NuGetSearchResponse, reqCountry?: string): PackageSummary[] => {
       const installedDeps = this.alProjectService.getDependencyIds();
       const appJsonDeps = this.alProjectService.getCurrentDependencies();
       const depGuids = appJsonDeps.map(d => d.id);
@@ -629,55 +595,21 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   // Auto-Update Detection
 
-  private static readonly LAST_UPDATE_CHECK_KEY = 'alPackagist.lastUpdateCheck';
-  private static readonly UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
-
   /** Run auto-check silently - skips if checked within the last 24 hours. */
   async autoCheckUpdates(): Promise<void> {
-    const lastCheck = this.context.globalState.get<number>(SidebarProvider.LAST_UPDATE_CHECK_KEY, 0);
-    if (Date.now() - lastCheck < SidebarProvider.UPDATE_CHECK_INTERVAL_MS) {
-      log('[autoCheckUpdates] Skipped - last check was less than 24h ago');
-      return;
+    const updates = await this.updateService.autoCheck(this.context.globalState);
+    if (updates !== null) {
+      this.view?.webview.postMessage({ type: 'updatesAvailable', payload: { updates } });
     }
-    log('[autoCheckUpdates] Running daily background update check...');
-    await this.handleCheckUpdates(true);
   }
 
   /** Force check from command palette - always runs, shows info message. */
   async forceCheckUpdates(): Promise<void> {
-    log('[forceCheckUpdates] Manual check triggered via command');
-    await this.handleCheckUpdates(false);
-  }
-
-  /** Resolves all available updates in parallel for the currently installed package manifest. */
-  private async resolveUpdates(): Promise<UpdateInfo[]> {
-    const manifest = this.installService.getInstalledManifest();
-    if (manifest.length === 0) { return []; }
-
-    const results = await Promise.allSettled(
-      manifest.map(async pkg => {
-        const latest = await this.nugetService.getLatestVersionForPackage(pkg.packageId);
-        return { pkg, latest };
-      })
-    );
-
-    const updates: UpdateInfo[] = [];
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        log(`  Update check failed: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
-        continue;
-      }
-      const { pkg, latest } = result.value;
-      if (latest && latest !== pkg.version && this.isNewerVersion(latest, pkg.version)) {
-        updates.push({
-          packageId: pkg.packageId,
-          installedVersion: pkg.version,
-          latestVersion: latest,
-          fileName: pkg.fileName,
-        });
-      }
+    const updates = await this.updateService.forceCheck(this.context.globalState);
+    this.view?.webview.postMessage({ type: 'updatesAvailable', payload: { updates } });
+    if (updates.length === 0) {
+      vscode.window.showInformationMessage('All packages are up to date!');
     }
-    return updates;
   }
 
   private async handleCheckUpdates(silent = false): Promise<void> {
@@ -696,10 +628,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       payload: { status: 'checking', checked: 0, total: manifest.length },
     });
 
-    const updates = await this.resolveUpdates();
+    const updates = await this.updateService.resolveUpdates();
 
     log(`Update check complete: ${updates.length} updates available`);
-    await this.context.globalState.update(SidebarProvider.LAST_UPDATE_CHECK_KEY, Date.now());
+    await this.context.globalState.update(LAST_UPDATE_CHECK_KEY, Date.now());
     this.view?.webview.postMessage({
       type: 'updatesAvailable', payload: { updates },
     });
@@ -707,10 +639,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     if (!silent && updates.length === 0) {
       vscode.window.showInformationMessage('All packages are up to date!');
     }
-  }
-
-  private isNewerVersion(latest: string, installed: string): boolean {
-    return isNewerVersion(latest, installed);
   }
 
   private async handleUpdatePackage(packageId: string, version: string): Promise<void> {
@@ -726,7 +654,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async handleUpdateAll(): Promise<void> {
-    const updates = await this.resolveUpdates();
+    const updates = await this.updateService.resolveUpdates();
 
     if (updates.length === 0) {
       vscode.window.showInformationMessage('All packages are up to date!');
