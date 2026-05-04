@@ -3,8 +3,9 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { ALAppJson, ALDependency } from '../models/types';
 import { log } from '../extension';
+import { IALProjectService } from './interfaces';
 
-export class ALProjectService {
+export class ALProjectService implements IALProjectService {
   private appJson: ALAppJson | null = null;
   private appJsonPath: string | null = null;
   private fileWatcher: vscode.FileSystemWatcher | null = null;

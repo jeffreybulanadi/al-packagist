@@ -2,6 +2,7 @@ import * as https from 'https';
 import * as vscode from 'vscode';
 import { log } from '../extension';
 import { compareVersions } from '../utils/version';
+import { IBCArtifactsService } from './interfaces';
 
 const agent = new https.Agent({ keepAlive: true, maxSockets: 6, timeout: 15_000 });
 
@@ -53,7 +54,7 @@ const CACHE_KEY = 'bcartifacts.catalog.v2';
  *
  * Uses the MSSymbols NuGet feed directly - lightweight JSON requests, no auth.
  */
-export class BCArtifactsService {
+export class BCArtifactsService implements IBCArtifactsService {
   /** NuGet V3 flat container base URL for the MSSymbols feed */
   private static readonly FLAT2_BASE =
     'https://dynamicssmb2.pkgs.visualstudio.com/DynamicsBCPublicFeeds/_packaging/MSSymbols/nuget/v3/flat2';

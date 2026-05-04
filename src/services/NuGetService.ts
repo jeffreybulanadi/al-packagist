@@ -18,6 +18,7 @@ import {
 } from '../models/types';
 import { log } from '../extension';
 import { compareVersions } from '../utils/version';
+import { INuGetService } from './interfaces';
 
 interface CachedEndpoints {
   searchQueryService: string;
@@ -62,7 +63,7 @@ const BC_KEYWORDS = [
   'altpgen',
 ];
 
-export class NuGetService {
+export class NuGetService implements INuGetService {
   private currentFeed: BCNuGetFeed;
   private endpointCache = new Map<string, CachedEndpoints>();
   private searchCache = new Map<string, { data: NuGetSearchResponse; timestamp: number }>();

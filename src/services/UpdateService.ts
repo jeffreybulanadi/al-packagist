@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
-import { NuGetService } from './NuGetService';
-import { PackageInstallService } from './PackageInstallService';
+import { IUpdateService, INuGetService, IPackageInstallService } from './interfaces';
 import { UpdateInfo } from '../models/types';
 import { log } from '../extension';
 import { isNewerVersion } from '../utils/version';
@@ -10,10 +9,10 @@ import { UPDATE_CHECK_INTERVAL_MS, LAST_UPDATE_CHECK_KEY } from '../utils/consta
  * Encapsulates update-checking logic for installed NuGet packages.
  * Extracted from SidebarProvider to keep business logic decoupled from the UI layer.
  */
-export class UpdateService {
+export class UpdateService implements IUpdateService {
   constructor(
-    private readonly nugetService: NuGetService,
-    private readonly installService: PackageInstallService,
+    private readonly nugetService: INuGetService,
+    private readonly installService: IPackageInstallService,
   ) {}
 
   /**

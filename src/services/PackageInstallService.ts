@@ -2,20 +2,19 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import AdmZip from 'adm-zip';
-import { NuGetService } from './NuGetService';
-import { ALProjectService } from './ALProjectService';
+import { INuGetService, IPackageInstallService, IALProjectService } from './interfaces';
 import { InstalledPackageInfo } from '../models/types';
 import { log } from '../extension';
 
 const MANIFEST_KEY = 'alpackagist.installed.v1';
 
-export class PackageInstallService {
+export class PackageInstallService implements IPackageInstallService {
   private manifest: Map<string, InstalledPackageInfo> = new Map();
   private globalState?: vscode.Memento;
 
   constructor(
-    private nugetService: NuGetService,
-    private alProjectService: ALProjectService
+    private nugetService: INuGetService,
+    private alProjectService: IALProjectService
   ) {}
 
   initPersistentCache(globalState: vscode.Memento): void {
