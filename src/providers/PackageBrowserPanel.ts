@@ -193,6 +193,8 @@ export class PackageBrowserPanel {
 
   private async handleSearch(payload: {
     query: string;
+    publisher?: string;
+    extensionName?: string;
     skip: number;
     take: number;
     country?: string;
@@ -200,10 +202,17 @@ export class PackageBrowserPanel {
   }): Promise<void> {
     const t0 = Date.now();
     const gen = ++this.searchGeneration;
-    log(`[handleSearch] START gen=${gen} query="${payload.query}" country=${payload.country ?? 'all'} bcVersion=${payload.bcVersion ?? 'latest'} skip=${payload.skip} feed=${this.currentFeedId}`);
+
+    const effectiveQuery = (payload.publisher || payload.extensionName)
+      ? [payload.extensionName, payload.publisher].filter(Boolean).join(' ').trim()
+      : payload.query;
+
+    log(`[handleSearch] START gen=${gen} query="${effectiveQuery}" country=${payload.country ?? 'all'} bcVersion=${payload.bcVersion ?? 'latest'} skip=${payload.skip} feed=${this.currentFeedId}`);
 
     const config = vscode.workspace.getConfiguration('alPackagist');
     const prerelease = config.get<boolean>('includePrerelease', false);
+
+    const publisherFilter = payload.publisher?.toLowerCase().trim() || '';
 
     const mapResponse = (response: NuGetSearchResponse, reqCountry?: string): PackageSummary[] => {
       const installedDeps = this.alProjectService.getDependencyIds();
@@ -238,16 +247,24 @@ export class PackageBrowserPanel {
       return packages;
     };
 
+    const applyPublisherFilter = (pkgs: PackageSummary[]): PackageSummary[] => {
+      if (!publisherFilter) { return pkgs; }
+      return pkgs.filter(p =>
+        p.authors.some(a => a.toLowerCase().includes(publisherFilter)) ||
+        p.id.toLowerCase().replace(/\./g, '').includes(publisherFilter.replace(/\s+/g, ''))
+      );
+    };
+
     let swr: { cached: NuGetSearchResponse | null; fresh: Promise<NuGetSearchResponse> };
     if (this.currentFeedId === 'all') {
       swr = this.nugetService.searchAllFeedsSWR(
-        payload.query, payload.skip, payload.take, prerelease,
+        effectiveQuery, payload.skip, payload.take, prerelease,
         payload.country, payload.bcVersion,
       );
     } else {
       this.nugetService.setActiveFeed(this.currentFeedId);
       swr = this.nugetService.searchFeedSWR(
-        payload.query, payload.skip, payload.take, prerelease,
+        effectiveQuery, payload.skip, payload.take, prerelease,
         payload.country, payload.bcVersion,
       );
     }
@@ -255,24 +272,24 @@ export class PackageBrowserPanel {
 
     if (cached) {
       if (gen !== this.searchGeneration) { log(`[handleSearch] gen=${gen} stale, skipping`); return; }
-      const packages = mapResponse(cached, payload.country);
+      const packages = applyPublisherFilter(mapResponse(cached, payload.country));
       this.panel.webview.postMessage({
         type: 'searchResults',
-        payload: { packages, totalHits: packages.length, query: payload.query },
+        payload: { packages, totalHits: packages.length, query: effectiveQuery },
       });
       log(`[handleSearch] gen=${gen} served ${packages.length} from CACHE in ${Date.now() - t0}ms`);
     } else {
       log(`[handleSearch] gen=${gen} NO cache hit, showing spinner at +${Date.now() - t0}ms`);
       this.panel.webview.postMessage({ type: 'loading', payload: { isLoading: true } });
 
-      if (!payload.query && payload.country && payload.country !== 'all') {
+      if (!effectiveQuery && payload.country && payload.country !== 'all') {
         this.nugetService.setActiveFeed(this.currentFeedId);
         this.nugetService.searchCoreOnly(payload.country, payload.bcVersion, prerelease).then(quickResult => {
           if (gen !== this.searchGeneration || quickResult.data.length === 0) { return; }
-          const packages = mapResponse(quickResult, payload.country);
+          const packages = applyPublisherFilter(mapResponse(quickResult, payload.country));
           this.panel.webview.postMessage({
             type: 'searchResults',
-            payload: { packages, totalHits: packages.length, query: payload.query, partial: true },
+            payload: { packages, totalHits: packages.length, query: effectiveQuery, partial: true },
           });
           log(`[handleSearch] gen=${gen} QUICK core results in ${Date.now() - t0}ms: ${packages.length} packages`);
         }).catch(() => {});
@@ -290,10 +307,10 @@ export class PackageBrowserPanel {
         || freshResponse.data[0]?.id !== cached.data[0]?.id
         || freshResponse.data[freshResponse.data.length - 1]?.id !== cached.data[cached.data.length - 1]?.id;
       if (dataChanged) {
-        const packages = mapResponse(freshResponse, payload.country);
+        const packages = applyPublisherFilter(mapResponse(freshResponse, payload.country));
         this.panel.webview.postMessage({
           type: 'searchResults',
-          payload: { packages, totalHits: packages.length, query: payload.query },
+          payload: { packages, totalHits: packages.length, query: effectiveQuery },
         });
         if (cached) {
           log(`[handleSearch] gen=${gen} background refresh updated ${packages.length} results`);
@@ -768,6 +785,49 @@ export class PackageBrowserPanel {
     .search-input:focus { border-color: var(--vscode-focusBorder, #002050); }
     .search-input::placeholder { color: var(--vscode-input-placeholderForeground); }
     .search-input.searching { border-color: var(--vscode-progressBar-background, #0078D4); }
+
+    .appsource-search {
+      display: flex;
+      flex-direction: row;
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+    .appsource-field {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+    .appsource-field .search-input {
+      padding-left: 8px;
+      padding-right: 22px;
+    }
+    .appsource-clear {
+      position: absolute;
+      right: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--vscode-input-foreground, #333);
+      cursor: pointer;
+      font-size: 11px;
+      line-height: 1;
+      padding: 0 2px;
+      opacity: 0.4;
+      font-family: inherit;
+    }
+    .appsource-clear:hover { opacity: 0.9; }
+    .pkg-publisher {
+      font-size: 10.5px;
+      color: var(--vscode-descriptionForeground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 1px;
+    }
 
     .search-spinner {
       position: absolute;
@@ -1586,6 +1646,16 @@ export class PackageBrowserPanel {
         <div class="search-wrap" id="searchWrap">
           <input type="text" class="search-input" id="searchInput" placeholder="Search symbols..." />
           <div class="search-spinner"></div>
+        </div>
+        <div class="appsource-search hidden" id="appsourceSearch">
+          <div class="appsource-field">
+            <input type="text" class="search-input" id="publisherInput" placeholder="Publisher" autocomplete="off" />
+            <button class="appsource-clear hidden" id="publisherClear" tabindex="-1" title="Clear">x</button>
+          </div>
+          <div class="appsource-field">
+            <input type="text" class="search-input" id="extensionNameInput" placeholder="Extension name" autocomplete="off" />
+            <button class="appsource-clear hidden" id="extensionNameClear" tabindex="-1" title="Clear">x</button>
+          </div>
         </div>
         <button class="filter-toggle" id="filterToggle" title="Show filters">&#x2699;</button>
       </div>

@@ -26,6 +26,11 @@ const bcVersionSelect = document.getElementById('bcVersionSelect') as HTMLSelect
 const countrySelect = document.getElementById('countrySelect') as HTMLSelectElement;
 const searchInput = document.getElementById('searchInput') as HTMLInputElement;
 const searchWrap = document.getElementById('searchWrap')!;
+const appsourceSearch = document.getElementById('appsourceSearch')!;
+const publisherInput = document.getElementById('publisherInput') as HTMLInputElement;
+const extensionNameInput = document.getElementById('extensionNameInput') as HTMLInputElement;
+const publisherClear = document.getElementById('publisherClear') as HTMLButtonElement;
+const extensionNameClear = document.getElementById('extensionNameClear') as HTMLButtonElement;
 const listEl = document.getElementById('packageList')!;
 const emptyEl = document.getElementById('empty')!;
 const emptyMsg = document.getElementById('emptyMsg')!;
@@ -122,6 +127,43 @@ function init(): void {
     }
   });
 
+  // AppSource split search: publisher + extension name
+  function appsourceTrigger(): void {
+    if (debounce) { clearTimeout(debounce); }
+    debounce = setTimeout(() => { browse(); }, 300);
+  }
+
+  publisherInput.addEventListener('input', () => {
+    publisherClear.classList.toggle('hidden', !publisherInput.value);
+    appsourceTrigger();
+  });
+  publisherInput.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Enter') { if (debounce) { clearTimeout(debounce); } browse(); }
+    if (e.key === 'ArrowDown' && packages.length > 0) { e.preventDefault(); focusCard(0); }
+  });
+
+  extensionNameInput.addEventListener('input', () => {
+    extensionNameClear.classList.toggle('hidden', !extensionNameInput.value);
+    appsourceTrigger();
+  });
+  extensionNameInput.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Enter') { if (debounce) { clearTimeout(debounce); } browse(); }
+    if (e.key === 'ArrowDown' && packages.length > 0) { e.preventDefault(); focusCard(0); }
+  });
+
+  publisherClear.addEventListener('click', () => {
+    publisherInput.value = '';
+    publisherClear.classList.add('hidden');
+    publisherInput.focus();
+    browse();
+  });
+  extensionNameClear.addEventListener('click', () => {
+    extensionNameInput.value = '';
+    extensionNameClear.classList.add('hidden');
+    extensionNameInput.focus();
+    browse();
+  });
+
   // Retry button
   retryBtn.addEventListener('click', () => {
     hide(errorEl);
@@ -188,12 +230,21 @@ function updateFiltersForFeed(feedId: string): void {
   const isMs = feedId === 'ms-symbols';
   bcVersionSelect.style.display = isAppSource ? 'none' : '';
   countrySelect.style.display = isAppSource ? 'none' : '';
-  // Hide version/region row entirely on AppSource
   (document.getElementById('searchRow') as HTMLElement).style.display = isAppSource ? 'none' : '';
-  // Show action buttons only on Microsoft feed
   setupBtn.style.display = isMs ? '' : 'none';
   installAllBtn.style.display = isMs ? '' : 'none';
-  searchInput.placeholder = isAppSource ? 'Search AppSource symbols...' : 'Search symbols...';
+
+  if (isAppSource) {
+    searchWrap.classList.add('hidden');
+    appsourceSearch.classList.remove('hidden');
+  } else {
+    searchWrap.classList.remove('hidden');
+    appsourceSearch.classList.add('hidden');
+    publisherInput.value = '';
+    extensionNameInput.value = '';
+    publisherClear.classList.add('hidden');
+    extensionNameClear.classList.add('hidden');
+  }
 }
 
 function getActiveFeedId(): string {
@@ -218,14 +269,16 @@ function fetchPackages(reset: boolean): void {
     currentSkip = 0;
     packages = [];
   }
-  const isAppSource = getActiveFeedId() === 'appsource-symbols';
+  const feedId = getActiveFeedId();
+  const isAppSource = feedId === 'appsource-symbols';
   const bcVersion = bcVersionSelect.value;
   const country = countrySelect.value;
-  const query = searchInput.value.trim();
   vscode.postMessage({
     type: 'search',
     payload: {
-      query,
+      query: isAppSource ? '' : searchInput.value.trim(),
+      publisher: isAppSource ? publisherInput.value.trim() || undefined : undefined,
+      extensionName: isAppSource ? extensionNameInput.value.trim() || undefined : undefined,
       skip: currentSkip,
       take: PAGE_SIZE,
       // AppSource packages are universal - no version/country filtering
@@ -313,9 +366,13 @@ function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
   const feedId = getActiveFeedId();
   const isMs = feedId === 'ms-symbols';
   if (packages.length === 0) {
-    emptyMsg.textContent = isMs
-      ? 'No symbols found for this version / region.'
-      : 'Search for ISV / partner symbols on AppSource.';
+    const isAppSource = feedId === 'appsource-symbols';
+    const hasQuery = isAppSource
+      ? (publisherInput.value.trim() || extensionNameInput.value.trim())
+      : searchInput.value.trim();
+    emptyMsg.textContent = hasQuery
+      ? 'No results found. Try a different publisher or extension name.'
+      : isMs ? 'No symbols found for this version / region.' : 'No AppSource symbols found.';
     show(emptyEl);
   } else {
     hide(emptyEl);
@@ -330,9 +387,13 @@ function onLoading(loading: boolean): void {
   isLoading = loading;
   if (loading) {
     searchInput.classList.add('searching');
+    publisherInput.classList.add('searching');
+    extensionNameInput.classList.add('searching');
     if (packages.length === 0) { showSkeleton(); }
   } else {
     searchInput.classList.remove('searching');
+    publisherInput.classList.remove('searching');
+    extensionNameInput.classList.remove('searching');
     hideSkeleton();
   }
 }
@@ -523,6 +584,7 @@ function render(): void {
   }
 
   for (const pkg of packages) {
+    const isAppSource = getActiveFeedId() === 'appsource-symbols';
     const card = document.createElement('div');
     card.className = 'pkg-card';
     card.tabIndex = -1;
@@ -538,7 +600,7 @@ function render(): void {
 
     const name = document.createElement('span');
     name.className = 'pkg-name';
-    name.textContent = friendlyName(pkg.id);
+    name.textContent = isAppSource ? (pkg.title || friendlyName(pkg.id)) : friendlyName(pkg.id);
 
     const meta = document.createElement('span');
     meta.className = 'pkg-meta';
@@ -565,6 +627,16 @@ function render(): void {
 
     row.appendChild(name);
     row.appendChild(meta);
+    card.appendChild(row);
+
+    // Publisher line (AppSource only)
+    if (isAppSource && pkg.authors.length > 0) {
+      const pub = document.createElement('div');
+      pub.className = 'pkg-publisher';
+      pub.textContent = pkg.authors[0];
+      pub.title = pkg.authors.join(', ');
+      card.appendChild(pub);
+    }
 
     // Row 2: description snippet
     if (pkg.description) {
@@ -604,7 +676,6 @@ function render(): void {
     sub.appendChild(idSpan);
     sub.appendChild(installBtn);
 
-    card.appendChild(row);
     card.appendChild(sub);
     listEl.appendChild(card);
   }

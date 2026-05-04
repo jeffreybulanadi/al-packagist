@@ -307,7 +307,7 @@ export type ExtensionMessage =
   | { type: 'updateCheckProgress'; payload: { status: string; checked?: number; total?: number } };
 
 export type WebviewMessage =
-  | { type: 'search'; payload: { query: string; skip: number; take: number; country?: string; bcVersion?: string } }
+  | { type: 'search'; payload: { query: string; publisher?: string; extensionName?: string; skip: number; take: number; country?: string; bcVersion?: string } }
   | { type: 'getPackageDetail'; payload: { packageId: string; title?: string; version?: string; description?: string; authors?: string[] } }
   | { type: 'install'; payload: { packageId: string; version: string } }
   | { type: 'installAllCore'; payload: { bcVersion?: string; country?: string } }
