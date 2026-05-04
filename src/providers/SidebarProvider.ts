@@ -4,7 +4,7 @@ import { ALProjectService } from '../services/ALProjectService';
 import { PackageInstallService } from '../services/PackageInstallService';
 import { BCArtifactsService } from '../services/BCArtifactsService';
 import { UpdateService } from '../services/UpdateService';
-import { WebviewMessage, PackageSummary, PackageDetail, NuGetSearchResponse } from '../models/types';
+import { WebviewMessage, PackageSummary, PackageDetail, NuGetSearchResponse, UpdateInfo } from '../models/types';
 import { PackageDetailPanel } from './PackageDetailPanel';
 import { log } from '../extension';
 import { getNonce } from '../utils/nonce';
@@ -17,7 +17,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private extensionUri: vscode.Uri;
   private currentFeedId = 'ms-symbols';
   private searchGeneration = 0;
-  private readonly updateService: UpdateService;
 
   constructor(
     private context: vscode.ExtensionContext,
@@ -25,9 +24,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     private alProjectService: ALProjectService,
     private installService: PackageInstallService,
     private artifactsService: BCArtifactsService,
+    private readonly updateService: UpdateService,
   ) {
     this.extensionUri = context.extensionUri;
-    this.updateService = new UpdateService(nugetService, installService);
 
     this.alProjectService.onDidChangeProject(() => {
       this.sendAlProjectInfo();
@@ -606,6 +605,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   /** Force check from command palette - always runs, shows info message. */
   async forceCheckUpdates(): Promise<void> {
     const updates = await this.updateService.forceCheck(this.context.globalState);
+    this.notifyUpdates(updates);
+  }
+
+  notifyUpdates(updates: UpdateInfo[]): void {
     this.view?.webview.postMessage({ type: 'updatesAvailable', payload: { updates } });
     if (updates.length === 0) {
       vscode.window.showInformationMessage('All packages are up to date!');

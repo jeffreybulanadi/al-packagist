@@ -3,6 +3,8 @@ import { NuGetService } from './services/NuGetService';
 import { ALProjectService } from './services/ALProjectService';
 import { PackageInstallService } from './services/PackageInstallService';
 import { BCArtifactsService } from './services/BCArtifactsService';
+import { UpdateService } from './services/UpdateService';
+import { RestoreService } from './services/RestoreService';
 import { SidebarProvider } from './providers/SidebarProvider';
 import { InstalledPackagesProvider } from './providers/InstalledPackagesProvider';
 import { StatusBarProvider } from './providers/StatusBarProvider';
@@ -33,12 +35,15 @@ export function activate(context: vscode.ExtensionContext): void {
   const artifactsService = new BCArtifactsService();
   artifactsService.initPersistentCache(context.globalState);
 
+  // Update service shared across providers
+  const updateService = new UpdateService(nugetService, installService);
+
   // Status Bar
   const statusBar = new StatusBarProvider(alProjectService, installService);
   context.subscriptions.push(statusBar);
 
   // Sidebar Webview (package browser in activity bar)
-  const sidebarProvider = new SidebarProvider(context, nugetService, alProjectService, installService, artifactsService);
+  const sidebarProvider = new SidebarProvider(context, nugetService, alProjectService, installService, artifactsService, updateService);
 
   // Installed Packages Tree
   const installedProvider = new InstalledPackagesProvider(alProjectService, installService);
@@ -120,129 +125,54 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // Restore Packages Command
     vscode.commands.registerCommand('alPackagist.restorePackages', async () => {
-      await restorePackages(nugetService, alProjectService, installService, artifactsService, installedProvider, statusBar);
+      const restoreService = new RestoreService(nugetService, installService, alProjectService, artifactsService);
+      const options = await restoreService.resolveOptions();
+
+      if (!alProjectService.getAppJson()) {
+        vscode.window.showWarningMessage('No app.json found in workspace.');
+        return;
+      }
+
+      log(`Restore: bcVersion=${options.bcVersion ?? 'latest'}, country=${options.country}`);
+
+      await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: 'AL Packagist: Restoring packages',
+          cancellable: true,
+        },
+        async (progress, token) => {
+          progress.report({ message: 'Resolving dependency tree...' });
+          try {
+            const result = await restoreService.restore(options, progress, token);
+            installedProvider.refresh();
+            statusBar.update();
+            if (result.cancelled) {
+              vscode.window.showWarningMessage(`Restore cancelled. ${result.installed}/${result.total} installed.`);
+            } else if (result.total === 0) {
+              vscode.window.showInformationMessage('All packages are already installed.');
+            } else {
+              vscode.window.showInformationMessage(
+                `Restored ${result.installed}/${result.total} packages to .alpackages/`
+              );
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            vscode.window.showErrorMessage(`Restore failed: ${msg}`);
+            log(`Restore ERROR: ${msg}`);
+          }
+        },
+      );
     }),
 
     // Check for Updates Command
     vscode.commands.registerCommand('alPackagist.checkUpdates', async () => {
-      await sidebarProvider.forceCheckUpdates();
+      const updates = await updateService.forceCheck(context.globalState);
+      sidebarProvider.notifyUpdates(updates);
     }),
   );
 
   log('Activated successfully.');
-}
-
-// Restore Packages
-
-async function restorePackages(
-  nugetService: NuGetService,
-  alProjectService: ALProjectService,
-  installService: PackageInstallService,
-  artifactsService: BCArtifactsService,
-  installedProvider: InstalledPackagesProvider,
-  statusBar: StatusBarProvider,
-): Promise<void> {
-  const appJson = alProjectService.getAppJson();
-  if (!appJson) {
-    vscode.window.showWarningMessage('No app.json found in workspace.');
-    return;
-  }
-
-  // Determine BC version from app.json
-  const platformVer = appJson.platform ?? appJson.application;
-  let bcVersion: string | undefined;
-  if (platformVer) {
-    const major = parseInt(platformVer.split('.')[0], 10);
-    if (!isNaN(major) && major >= 17) { bcVersion = String(major); }
-  }
-
-  // If no bcVersion from app.json, resolve from CDN catalog
-  if (!bcVersion) {
-    try {
-      const catalog = await artifactsService.getCatalog();
-      if (catalog.majorVersions.length > 0) {
-        bcVersion = String(catalog.majorVersions[0]);
-      }
-    } catch { /* proceed without */ }
-  }
-
-  // Determine country from settings
-  const config = vscode.workspace.getConfiguration('alPackagist');
-  const country = config.get<string>('defaultCountry', 'w1');
-  const prerelease = config.get<boolean>('includePrerelease', false);
-
-  log(`Restore: bcVersion=${bcVersion ?? 'latest'}, country=${country}`);
-
-  await vscode.window.withProgress(
-    {
-      location: vscode.ProgressLocation.Notification,
-      title: 'AL Packagist: Restoring packages',
-      cancellable: true,
-    },
-    async (progress, token) => {
-      progress.report({ message: 'Resolving dependency tree...' });
-
-      const appJsonDeps = alProjectService.getCurrentDependencies();
-      try {
-        const corePackages = await nugetService.resolveCorePackages(
-          country === 'all' ? undefined : country,
-          bcVersion, prerelease,
-          appJsonDeps.length > 0 ? appJsonDeps : undefined,
-          appJson.platform, appJson.application,
-        );
-
-        if (corePackages.length === 0) {
-          vscode.window.showWarningMessage('No packages resolved for this project.');
-          return;
-        }
-
-        // Filter to only missing packages
-        const missing = corePackages.filter(
-          pkg => !installService.isPackageDownloaded(pkg.id, pkg.version)
-        );
-
-        if (missing.length === 0) {
-          vscode.window.showInformationMessage('All packages are already installed.');
-          return;
-        }
-
-        log(`Restore: ${missing.length} missing out of ${corePackages.length} total`);
-        progress.report({ message: `Installing ${missing.length} missing packages...` });
-
-        let installed = 0;
-        for (const pkg of missing) {
-          if (token.isCancellationRequested) {
-            vscode.window.showWarningMessage(`Restore cancelled. ${installed}/${missing.length} installed.`);
-            break;
-          }
-
-          progress.report({
-            message: `(${installed + 1}/${missing.length}) ${pkg.id}`,
-            increment: (1 / missing.length) * 100,
-          });
-
-          const result = await installService.installPackage(pkg.id, pkg.version);
-          if (result.success) {
-            installed++;
-            log(`  Restored: ${pkg.id} @ ${pkg.version}`);
-          } else {
-            log(`  Failed: ${pkg.id} - ${result.message}`);
-          }
-        }
-
-        installedProvider.refresh();
-        statusBar.update();
-
-        vscode.window.showInformationMessage(
-          `Restored ${installed}/${missing.length} packages to .alpackages/`
-        );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        vscode.window.showErrorMessage(`Restore failed: ${msg}`);
-        log(`Restore ERROR: ${msg}`);
-      }
-    },
-  );
 }
 
 // Auto-Restore Check on Startup
