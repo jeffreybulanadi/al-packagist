@@ -1,8 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { ALProjectService } from '../services/ALProjectService';
-import { PackageInstallService } from '../services/PackageInstallService';
+import { IALProjectService, IPackageInstallService } from '../services/interfaces';
 import { InstalledPackageInfo } from '../models/types';
 
 // Tree Item
@@ -68,8 +67,8 @@ export class InstalledPackagesProvider implements vscode.TreeDataProvider<Instal
   private watcher: vscode.FileSystemWatcher | undefined;
 
   constructor(
-    private alProjectService: ALProjectService,
-    private installService: PackageInstallService,
+    private alProjectService: IALProjectService,
+    private installService: IPackageInstallService,
   ) {
     this.setupWatcher();
   }

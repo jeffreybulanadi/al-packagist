@@ -1,9 +1,5 @@
 import * as vscode from 'vscode';
-import { NuGetService } from '../services/NuGetService';
-import { ALProjectService } from '../services/ALProjectService';
-import { PackageInstallService } from '../services/PackageInstallService';
-import { BCArtifactsService } from '../services/BCArtifactsService';
-import { UpdateService } from '../services/UpdateService';
+import { INuGetService, IALProjectService, IPackageInstallService, IBCArtifactsService, IUpdateService } from '../services/interfaces';
 import { WebviewMessage, PackageSummary, PackageDetail, NuGetSearchResponse } from '../models/types';
 import { log } from '../extension';
 import { FALLBACK_VERSIONS, FALLBACK_COUNTRIES } from '../utils/constants';
@@ -19,10 +15,11 @@ export class PackageBrowserPanel {
 
   public static createOrShow(
     context: vscode.ExtensionContext,
-    nugetService: NuGetService,
-    alProjectService: ALProjectService,
-    installService: PackageInstallService,
-    artifactsService: BCArtifactsService,
+    nugetService: INuGetService,
+    alProjectService: IALProjectService,
+    installService: IPackageInstallService,
+    artifactsService: IBCArtifactsService,
+    updateService: IUpdateService,
   ): void {
     if (PackageBrowserPanel.instance) {
       PackageBrowserPanel.instance.panel.reveal(vscode.ViewColumn.One);
@@ -42,19 +39,18 @@ export class PackageBrowserPanel {
       },
     );
     PackageBrowserPanel.instance = new PackageBrowserPanel(
-      panel, context, nugetService, alProjectService, installService, artifactsService,
-      new UpdateService(nugetService, installService),
+      panel, context, nugetService, alProjectService, installService, artifactsService, updateService,
     );
   }
 
   private constructor(
     panel: vscode.WebviewPanel,
     private context: vscode.ExtensionContext,
-    private nugetService: NuGetService,
-    private alProjectService: ALProjectService,
-    private installService: PackageInstallService,
-    private artifactsService: BCArtifactsService,
-    private readonly updateService: UpdateService,
+    private nugetService: INuGetService,
+    private alProjectService: IALProjectService,
+    private installService: IPackageInstallService,
+    private artifactsService: IBCArtifactsService,
+    private readonly updateService: IUpdateService,
   ) {
     this.panel = panel;
 

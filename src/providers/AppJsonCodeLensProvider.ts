@@ -1,7 +1,6 @@
 ﻿import * as vscode from 'vscode';
-import { ALProjectService } from '../services/ALProjectService';
+import { IALProjectService, IPackageInstallService } from '../services/interfaces';
 import { ALAppJson, ALDependency, InstalledPackageInfo } from '../models/types';
-import { PackageInstallService } from '../services/PackageInstallService';
 import { log } from '../extension';
 
 /**
@@ -15,8 +14,8 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
   private disposables: vscode.Disposable[] = [];
 
   constructor(
-    private alProjectService: ALProjectService,
-    private installService: PackageInstallService,
+    private alProjectService: IALProjectService,
+    private installService: IPackageInstallService,
   ) {
     // Store the watcher itself so it gets disposed along with the provider
     const watcher = vscode.workspace.createFileSystemWatcher('**/.alpackages/*.app');

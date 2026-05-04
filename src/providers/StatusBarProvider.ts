@@ -1,16 +1,15 @@
 ﻿import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { ALProjectService } from '../services/ALProjectService';
-import { PackageInstallService } from '../services/PackageInstallService';
+import { IALProjectService, IPackageInstallService } from '../services/interfaces';
 
 export class StatusBarProvider implements vscode.Disposable {
   private item: vscode.StatusBarItem;
   private disposables: vscode.Disposable[] = [];
 
   constructor(
-    private alProjectService: ALProjectService,
-    private installService: PackageInstallService,
+    private alProjectService: IALProjectService,
+    private installService: IPackageInstallService,
   ) {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
     this.item.command = 'alPackagist.openBrowser';

@@ -1,9 +1,5 @@
 import * as vscode from 'vscode';
-import { NuGetService } from '../services/NuGetService';
-import { ALProjectService } from '../services/ALProjectService';
-import { PackageInstallService } from '../services/PackageInstallService';
-import { BCArtifactsService } from '../services/BCArtifactsService';
-import { UpdateService } from '../services/UpdateService';
+import { INuGetService, IALProjectService, IPackageInstallService, IBCArtifactsService, IUpdateService } from '../services/interfaces';
 import { WebviewMessage, PackageSummary, PackageDetail, NuGetSearchResponse, UpdateInfo } from '../models/types';
 import { PackageDetailPanel } from './PackageDetailPanel';
 import { log } from '../extension';
@@ -20,11 +16,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
   constructor(
     private context: vscode.ExtensionContext,
-    private nugetService: NuGetService,
-    private alProjectService: ALProjectService,
-    private installService: PackageInstallService,
-    private artifactsService: BCArtifactsService,
-    private readonly updateService: UpdateService,
+    private nugetService: INuGetService,
+    private alProjectService: IALProjectService,
+    private installService: IPackageInstallService,
+    private artifactsService: IBCArtifactsService,
+    private readonly updateService: IUpdateService,
   ) {
     this.extensionUri = context.extensionUri;
 

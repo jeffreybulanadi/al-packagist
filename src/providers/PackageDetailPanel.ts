@@ -1,7 +1,5 @@
 ﻿import * as vscode from 'vscode';
-import { NuGetService } from '../services/NuGetService';
-import { ALProjectService } from '../services/ALProjectService';
-import { PackageInstallService } from '../services/PackageInstallService';
+import { INuGetService, IALProjectService, IPackageInstallService } from '../services/interfaces';
 import { PackageDetail, WebviewMessage } from '../models/types';
 import { getNonce } from '../utils/nonce';
 
@@ -15,9 +13,9 @@ export class PackageDetailPanel {
 
   public static createOrShow(
     context: vscode.ExtensionContext,
-    nugetService: NuGetService,
-    alProjectService: ALProjectService,
-    installService: PackageInstallService,
+    nugetService: INuGetService,
+    alProjectService: IALProjectService,
+    installService: IPackageInstallService,
     packageDetail: PackageDetail
   ): void {
     const column = vscode.window.activeTextEditor
@@ -57,9 +55,9 @@ export class PackageDetailPanel {
   private constructor(
     panel: vscode.WebviewPanel,
     private context: vscode.ExtensionContext,
-    private nugetService: NuGetService,
-    private alProjectService: ALProjectService,
-    private installService: PackageInstallService,
+    private nugetService: INuGetService,
+    private alProjectService: IALProjectService,
+    private installService: IPackageInstallService,
     packageDetail: PackageDetail
   ) {
     this.panel = panel;
