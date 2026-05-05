@@ -507,16 +507,18 @@ export class PackageBrowserPanel {
       country = countryPick.value === 'all' ? 'w1' : countryPick.value;
     }
 
-    const platformVer = appJson.platform;
+    // application maps directly to BC release version in NuGet package naming.
+    // platform may be set to a low compatibility value for on-prem targets.
+    const appRefVer = appJson.application ?? appJson.platform;
     let bcVersion: string | undefined = sidebarBcVersion;
-    if (!bcVersion && platformVer) {
-      const major = parseInt(platformVer.split('.')[0], 10);
+    if (!bcVersion && appRefVer) {
+      const major = parseInt(appRefVer.split('.')[0], 10);
       if (!isNaN(major) && major >= 17) {
         bcVersion = String(major);
       }
     }
 
-    log(`Setup Project: country=${country}, bcVersion=${bcVersion ?? 'latest'}, platform=${platformVer}, application=${appJson.application}`);
+    log(`Setup Project: country=${country}, bcVersion=${bcVersion ?? 'latest'}, platform=${appJson.platform}, application=${appJson.application}`);
 
     this.panel.webview.postMessage({
       type: 'setupProjectProgress',
@@ -531,7 +533,7 @@ export class PackageBrowserPanel {
       const corePackages = await this.nugetService.resolveCorePackages(
         country, bcVersion, prerelease,
         appJsonDeps.length > 0 ? appJsonDeps : undefined,
-        platformVer,
+        appJson.platform,
         appJson.application,
       );
 

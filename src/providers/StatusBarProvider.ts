@@ -33,9 +33,9 @@ export class StatusBarProvider implements vscode.Disposable {
       return;
     }
 
-    // Determine BC version from platform or application
-    const platform = appJson.platform ?? appJson.application;
-    const bcMajor = platform ? platform.split('.')[0] : '?';
+    // application directly reflects the BC release version; platform may be a low compat value.
+    const bcRefVersion = appJson.application ?? appJson.platform;
+    const bcMajor = bcRefVersion ? bcRefVersion.split('.')[0] : '?';
 
     // Count installed .app files
     const root = this.alProjectService.getWorkspaceRoot();

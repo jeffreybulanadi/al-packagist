@@ -29,11 +29,21 @@ export class RestoreService {
     const country = config.get<string>('defaultCountry', 'w1');
     const prerelease = config.get<boolean>('includePrerelease', false);
 
+    // BC NuGet packages are versioned by BC release major (e.g. 27.x.x.x for BC 27).
+    // The application field in app.json carries the BC application version and is the
+    // authoritative source. The platform field may be set to a low compatibility value
+    // (e.g. "1.0.0.0") for on-prem targets, making it unsuitable as the primary source.
+    const tryExtractBCMajor = (ver: string | undefined): number | undefined => {
+      if (!ver) { return undefined; }
+      const major = parseInt(ver.split('.')[0], 10);
+      // BC NuGet symbol packages were introduced in BC 17.
+      return (!isNaN(major) && major >= 17) ? major : undefined;
+    };
+
     let bcVersion: string | undefined;
-    const platformVer = appJson?.platform ?? appJson?.application;
-    if (platformVer) {
-      const major = parseInt(platformVer.split('.')[0], 10);
-      if (!isNaN(major) && major >= 17) { bcVersion = String(major); }
+    const resolvedMajor = tryExtractBCMajor(appJson?.application) ?? tryExtractBCMajor(appJson?.platform);
+    if (resolvedMajor !== undefined) {
+      bcVersion = String(resolvedMajor);
     }
 
     if (!bcVersion) {
