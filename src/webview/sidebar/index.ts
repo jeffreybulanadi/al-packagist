@@ -267,11 +267,17 @@ function getActiveFeedId(): string {
 function browse(): void {
   currentSkip = 0;
   packages = [];
+  totalHits = 0;
+  hasLoaded = false;
   installAllBtn.disabled = false;
   installAllBtn.textContent = 'Install All Core';
   installProgress.classList.remove('active');
   focusIndex = -1;
-  render();
+  // Show skeleton immediately so the user never sees a flash of empty list or
+  // a stale "no results" message between the user action and the first result.
+  showSkeleton();
+  // Clear the card DOM while it is hidden so the layout cost is invisible.
+  listEl.innerHTML = '';
   fetchPackages(true);
 }
 
@@ -317,19 +323,31 @@ function populateSelect(select: HTMLSelectElement, options: DropdownOption[], de
   }
 }
 
-// Skeleton
+// Skeleton - HTML built once and reused to avoid repeated string allocation.
+let _skeletonHtml: string | null = null;
+function getSkeletonHtml(): string {
+  if (!_skeletonHtml) {
+    _skeletonHtml = Array(8).fill(0).map(() => `
+    <div class="skeleton-card">
+      <div class="skel-row"><div class="skel-block skel-name"></div><div class="skel-block skel-ver"></div></div>
+      <div class="skel-sub"><div class="skel-block skel-id"></div><div class="skel-block skel-btn"></div></div>
+    </div>`).join('');
+  }
+  return _skeletonHtml;
+}
+
 function showSkeleton(): void {
   hide(welcomeEl);
   hide(emptyEl);
   hide(errorEl);
   hide(listEl);
   hide(countEl);
-
-  skeletonEl.innerHTML = Array(8).fill(0).map(() => `
-    <div class="skeleton-card">
-      <div class="skel-row"><div class="skel-block skel-name"></div><div class="skel-block skel-ver"></div></div>
-      <div class="skel-sub"><div class="skel-block skel-id"></div><div class="skel-block skel-btn"></div></div>
-    </div>`).join('');
+  hide(moreEl);
+  // Only write innerHTML when the skeleton has no existing cards to avoid
+  // redundant DOM work on back-to-back showSkeleton calls.
+  if (!skeletonEl.children.length) {
+    skeletonEl.innerHTML = getSkeletonHtml();
+  }
   show(skeletonEl);
 }
 
@@ -381,7 +399,7 @@ function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
   hide(errorEl);
   const feedId = getActiveFeedId();
   const isMs = feedId === 'ms-symbols';
-  if (packages.length === 0) {
+  if (packages.length === 0 && !isLoading) {
     const isAppSource = feedId === 'appsource-symbols';
     const hasQuery = isAppSource
       ? (publisherInput.value.trim() || extensionNameInput.value.trim())
@@ -405,16 +423,23 @@ function onLoading(loading: boolean): void {
     searchInput.classList.add('searching');
     publisherInput.classList.add('searching');
     extensionNameInput.classList.add('searching');
-    if (packages.length === 0) { showSkeleton(); }
+    // Only show the skeleton when there is nothing in the list yet.
+    // A load-more request (packages already visible) should not flash the skeleton.
+    if (packages.length === 0 && !hasLoaded) { showSkeleton(); }
   } else {
     searchInput.classList.remove('searching');
     publisherInput.classList.remove('searching');
     extensionNameInput.classList.remove('searching');
-    hideSkeleton();
+    // Guard: only dismiss the skeleton once results (or an error) have actually
+    // arrived. Without this a stale loading:false from a superseded search would
+    // remove the skeleton while the new search is still in-flight, leaving the
+    // user staring at an empty list until the new results come in.
+    if (hasLoaded) { hideSkeleton(); }
   }
 }
 
 function onError(msg: string): void {
+  hasLoaded = true; // allow the loading:false guard in onLoading to work correctly
   hideSkeleton();
   searchInput.classList.remove('searching');
   errorMsg.textContent = msg;

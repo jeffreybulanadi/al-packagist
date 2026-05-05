@@ -1195,6 +1195,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     .hidden { display: none !important; }
 
+    /* Fade-in applied when content regions become visible after the skeleton
+       so the skeleton-to-results swap looks like a crossfade instead of a jump. */
+    #packageList:not(.hidden) { animation: fadeIn 0.12s ease; }
+    #empty:not(.hidden)       { animation: fadeIn 0.12s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
 
 
     /* Updates Section */
