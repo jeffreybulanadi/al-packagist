@@ -190,9 +190,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     const t0 = Date.now();
     const gen = ++this.searchGeneration;
 
-    // Compose effective query: split AppSource fields take priority over generic query
-    const effectiveQuery = (payload.publisher || payload.extensionName)
-      ? [payload.extensionName, payload.publisher].filter(Boolean).join(' ').trim()
+    // BC NuGet package IDs are camelCase without spaces (e.g. "ProfessionalAdvantage.Name.symbols").
+    // Stripping spaces from AppSource search fields makes "Professional Advantage" match the same
+    // token as "ProfessionalAdvantage", aligning with how the NuGet search index tokenizes IDs.
+    const publisherClean = payload.publisher?.trim().replace(/\s+/g, '') ?? '';
+    const extensionNameClean = payload.extensionName?.trim().replace(/\s+/g, '') ?? '';
+    const effectiveQuery = (publisherClean || extensionNameClean)
+      ? [extensionNameClean, publisherClean].filter(Boolean).join(' ').trim()
       : payload.query;
 
     log(`[handleSearch] START gen=${gen} query="${effectiveQuery}" country=${payload.country ?? 'all'} bcVersion=${payload.bcVersion ?? 'latest'} skip=${payload.skip} feed=${this.currentFeedId}`);

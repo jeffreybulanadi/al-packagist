@@ -371,9 +371,13 @@ function onCountriesUpdated(p: { countries: DropdownOption[] }): void {
 function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
   hasLoaded = true;
   hideSkeleton();
+  // Capture how many cards are already shown before merging the new page.
+  // appendFrom > 0 means we are adding more results to an existing list (load-more),
+  // so render() should only append the new cards instead of rebuilding everything.
+  const appendFrom = currentSkip > 0 ? packages.length : 0;
   packages = currentSkip === 0 ? p.packages : [...packages, ...p.packages];
   totalHits = p.totalHits;
-  render();
+  render(appendFrom);
   hide(errorEl);
   const feedId = getActiveFeedId();
   const isMs = feedId === 'ms-symbols';
@@ -421,7 +425,16 @@ function onInstalled(id: string): void {
   installingIds.delete(id);
   const pkg = packages.find(p => p.id === id);
   if (pkg) { pkg.isInstalled = true; }
-  render();
+  // Update only the affected install button - avoids a full list repaint for a single state change.
+  const escaped = CSS.escape(id);
+  const btn = listEl.querySelector(`.install-btn[data-pkg-id="${escaped}"]`) as HTMLButtonElement | null;
+  if (btn) {
+    btn.innerHTML = INSTALLED_SVG;
+    btn.classList.remove('installing');
+    btn.classList.add('installed');
+    btn.title = 'Already installed';
+    btn.disabled = true;
+  }
 }
 
 function onInstallAllProgress(p: {
@@ -552,153 +565,185 @@ function shortVersion(v: string): string {
 }
 
 // Render
+
+/** SVG checkmark reused for installed button state and onInstalled targeted update. */
+const INSTALLED_SVG = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+
+/** Build a single package card element without touching the DOM. */
+function createCard(pkg: PackageSummary, isAppSource: boolean): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'pkg-card';
+  card.tabIndex = -1;
+  card.dataset.pkgId = pkg.id;
+  card.dataset.pkgTitle = pkg.title;
+  card.dataset.pkgVersion = pkg.version;
+  card.dataset.pkgDesc = pkg.description;
+  card.dataset.pkgAuthors = pkg.authors.join('|');
+
+  // Row 1: display name + badges/version
+  const row = document.createElement('div');
+  row.className = 'pkg-row';
+
+  const name = document.createElement('span');
+  name.className = 'pkg-name';
+  name.textContent = isAppSource ? (pkg.title || friendlyName(pkg.id)) : friendlyName(pkg.id);
+
+  const meta = document.createElement('span');
+  meta.className = 'pkg-meta';
+
+  if (pkg.isRecommended) {
+    const badge = document.createElement('span');
+    badge.className = 'pkg-badge recommended';
+    badge.textContent = 'dep';
+    badge.title = 'Matches a dependency in your app.json';
+    meta.appendChild(badge);
+  }
+
+  if (pkg.countryCode && pkg.countryCode !== 'w1') {
+    const cc = document.createElement('span');
+    cc.className = 'pkg-country';
+    cc.textContent = pkg.countryCode.toUpperCase();
+    meta.appendChild(cc);
+  }
+
+  const ver = document.createElement('span');
+  ver.className = 'pkg-version';
+  ver.textContent = 'v' + pkg.version;
+  meta.appendChild(ver);
+
+  row.appendChild(name);
+  row.appendChild(meta);
+  card.appendChild(row);
+
+  // Publisher line (AppSource only)
+  if (isAppSource && pkg.authors.length > 0) {
+    const pub = document.createElement('div');
+    pub.className = 'pkg-publisher';
+    pub.textContent = pkg.authors[0];
+    pub.title = pkg.authors.join(', ');
+    card.appendChild(pub);
+  }
+
+  // Description snippet
+  if (pkg.description) {
+    const desc = document.createElement('div');
+    desc.className = 'pkg-desc';
+    desc.textContent = pkg.description;
+    desc.title = pkg.description;
+    card.appendChild(desc);
+  }
+
+  // Row 2: package ID + install button
+  const sub = document.createElement('div');
+  sub.className = 'pkg-sub';
+
+  const idSpan = document.createElement('span');
+  idSpan.className = 'pkg-id';
+  idSpan.textContent = pkg.id;
+
+  const installBtn = document.createElement('button');
+  installBtn.className = 'install-btn';
+  installBtn.dataset.pkgId = pkg.id;
+  installBtn.dataset.pkgVersion = pkg.version;
+
+  if (pkg.isInstalled) {
+    installBtn.innerHTML = INSTALLED_SVG;
+    installBtn.classList.add('installed');
+    installBtn.title = 'Already installed';
+    installBtn.disabled = true;
+  } else if (installingIds.has(pkg.id)) {
+    installBtn.textContent = '...';
+    installBtn.classList.add('installing');
+    installBtn.disabled = true;
+  } else {
+    installBtn.textContent = 'Install';
+  }
+
+  sub.appendChild(idSpan);
+  sub.appendChild(installBtn);
+  card.appendChild(sub);
+
+  return card;
+}
+
 let listDelegated = false;
-function render(): void {
-  hide(welcomeEl);
-  listEl.innerHTML = '';
-  show(listEl);
 
-  // Set up event delegation once (not per render)
-  if (!listDelegated) {
-    listDelegated = true;
-    listEl.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement;
+/**
+ * Render the package list.
+ *
+ * appendFrom === 0  --> full rebuild: clears the list and renders all packages.
+ * appendFrom  >  0  --> incremental: only appends packages[appendFrom..] to the
+ *                       existing DOM, avoiding the full repaint that causes scroll jitter.
+ *
+ * All DOM writes for a given call are batched into a DocumentFragment so the
+ * browser performs a single layout pass rather than one per card.
+ */
+function render(appendFrom: number = 0): void {
+  if (appendFrom === 0) {
+    hide(welcomeEl);
+    listEl.innerHTML = '';
+    show(listEl);
 
-      // Install button click
-      const btn = target.closest('.install-btn:not(.installed):not(.installing)') as HTMLButtonElement | null;
-      if (btn) {
-        e.stopPropagation();
-        const pkgId = btn.dataset.pkgId;
-        const pkgVer = btn.dataset.pkgVersion;
-        if (pkgId && pkgVer) {
-          installingIds.add(pkgId);
-          render();
-          vscode.postMessage({ type: 'install', payload: { packageId: pkgId, version: pkgVer } });
+    // Wire event delegation once; it persists across incremental appends because
+    // new cards are children of the same listEl the listener is attached to.
+    if (!listDelegated) {
+      listDelegated = true;
+      listEl.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement;
+
+        // Install button click - update button in-place, no full list rebuild
+        const btn = target.closest('.install-btn:not(.installed):not(.installing)') as HTMLButtonElement | null;
+        if (btn) {
+          e.stopPropagation();
+          const pkgId = btn.dataset.pkgId;
+          const pkgVer = btn.dataset.pkgVersion;
+          if (pkgId && pkgVer) {
+            installingIds.add(pkgId);
+            btn.textContent = '...';
+            btn.classList.add('installing');
+            btn.disabled = true;
+            vscode.postMessage({ type: 'install', payload: { packageId: pkgId, version: pkgVer } });
+          }
+          return;
         }
-        return;
-      }
 
-      // Card click -> open detail
-      const card = target.closest('.pkg-card') as HTMLElement | null;
-      if (card && card.dataset.pkgId) {
-        vscode.postMessage({
-          type: 'getPackageDetail',
-          payload: {
-            packageId: card.dataset.pkgId,
-            title: card.dataset.pkgTitle,
-            version: card.dataset.pkgVersion,
-            description: card.dataset.pkgDesc,
-            authors: card.dataset.pkgAuthors ? card.dataset.pkgAuthors.split('|') : [],
-          },
-        });
-      }
-    });
+        // Card click -> open detail panel
+        const card = target.closest('.pkg-card') as HTMLElement | null;
+        if (card && card.dataset.pkgId) {
+          vscode.postMessage({
+            type: 'getPackageDetail',
+            payload: {
+              packageId: card.dataset.pkgId,
+              title: card.dataset.pkgTitle,
+              version: card.dataset.pkgVersion,
+              description: card.dataset.pkgDesc,
+              authors: card.dataset.pkgAuthors ? card.dataset.pkgAuthors.split('|') : [],
+            },
+          });
+        }
+      });
+    }
   }
 
-  for (const pkg of packages) {
-    const isAppSource = getActiveFeedId() === 'appsource-symbols';
-    const card = document.createElement('div');
-    card.className = 'pkg-card';
-    card.tabIndex = -1;
-    card.dataset.pkgId = pkg.id;
-    card.dataset.pkgTitle = pkg.title;
-    card.dataset.pkgVersion = pkg.version;
-    card.dataset.pkgDesc = pkg.description;
-    card.dataset.pkgAuthors = pkg.authors.join('|');
+  const isAppSource = getActiveFeedId() === 'appsource-symbols';
+  const toRender = appendFrom > 0 ? packages.slice(appendFrom) : packages;
 
-    // Row 1: name + meta (version, country badge, recommended badge)
-    const row = document.createElement('div');
-    row.className = 'pkg-row';
-
-    const name = document.createElement('span');
-    name.className = 'pkg-name';
-    name.textContent = isAppSource ? (pkg.title || friendlyName(pkg.id)) : friendlyName(pkg.id);
-
-    const meta = document.createElement('span');
-    meta.className = 'pkg-meta';
-
-    if (pkg.isRecommended) {
-      const badge = document.createElement('span');
-      badge.className = 'pkg-badge recommended';
-      badge.textContent = 'dep';
-      badge.title = 'Matches a dependency in your app.json';
-      meta.appendChild(badge);
-    }
-
-    if (pkg.countryCode && pkg.countryCode !== 'w1') {
-      const cc = document.createElement('span');
-      cc.className = 'pkg-country';
-      cc.textContent = pkg.countryCode.toUpperCase();
-      meta.appendChild(cc);
-    }
-
-    const ver = document.createElement('span');
-    ver.className = 'pkg-version';
-    ver.textContent = 'v' + pkg.version;
-    meta.appendChild(ver);
-
-    row.appendChild(name);
-    row.appendChild(meta);
-    card.appendChild(row);
-
-    // Publisher line (AppSource only)
-    if (isAppSource && pkg.authors.length > 0) {
-      const pub = document.createElement('div');
-      pub.className = 'pkg-publisher';
-      pub.textContent = pkg.authors[0];
-      pub.title = pkg.authors.join(', ');
-      card.appendChild(pub);
-    }
-
-    // Row 2: description snippet
-    if (pkg.description) {
-      const desc = document.createElement('div');
-      desc.className = 'pkg-desc';
-      desc.textContent = pkg.description;
-      desc.title = pkg.description;
-      card.appendChild(desc);
-    }
-
-    // Row 3: package ID + install button
-    const sub = document.createElement('div');
-    sub.className = 'pkg-sub';
-
-    const idSpan = document.createElement('span');
-    idSpan.className = 'pkg-id';
-    idSpan.textContent = pkg.id;
-
-    const installBtn = document.createElement('button');
-    installBtn.className = 'install-btn';
-    installBtn.dataset.pkgId = pkg.id;
-    installBtn.dataset.pkgVersion = pkg.version;
-
-    if (pkg.isInstalled) {
-      installBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
-      installBtn.classList.add('installed');
-      installBtn.title = 'Already installed';
-      installBtn.disabled = true;
-    } else if (installingIds.has(pkg.id)) {
-      installBtn.textContent = '...';
-      installBtn.classList.add('installing');
-      installBtn.disabled = true;
-    } else {
-      installBtn.textContent = 'Install';
-    }
-
-    sub.appendChild(idSpan);
-    sub.appendChild(installBtn);
-
-    card.appendChild(sub);
-    listEl.appendChild(card);
+  // Batch all new nodes into a DocumentFragment for a single DOM insertion
+  const fragment = document.createDocumentFragment();
+  for (const pkg of toRender) {
+    fragment.appendChild(createCard(pkg, isAppSource));
   }
+  listEl.appendChild(fragment);
 
+  // Update count label and load-more sentinel
   if (packages.length > 0) {
-    // Only show "X of Y" when there are genuinely more pages to load
     countEl.textContent = packages.length < totalHits
       ? `Showing ${packages.length} of ${totalHits}`
       : `${packages.length} packages`;
     show(countEl);
-  } else { hide(countEl); }
+  } else {
+    hide(countEl);
+  }
 
   if (packages.length < totalHits) { show(moreEl); } else { hide(moreEl); }
 }
