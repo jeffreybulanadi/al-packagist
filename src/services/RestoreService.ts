@@ -15,6 +15,8 @@ export interface RestoreResult {
   errors: string[];
 }
 
+const RESTORE_CONCURRENCY = 4;
+
 export class RestoreService {
   constructor(
     private readonly nugetService: INuGetService,
@@ -88,17 +90,21 @@ export class RestoreService {
     progress.report({ message: `Installing ${missing.length} missing packages...` });
 
     let installed = 0;
+    let completed = 0;
     const errors: string[] = [];
+    let wasCancelled = false;
 
-    for (const pkg of missing) {
+    await this.runConcurrent(missing, RESTORE_CONCURRENCY, async (pkg) => {
       if (token.isCancellationRequested) {
-        return { installed, total: missing.length, cancelled: true, errors };
+        wasCancelled = true;
+        return;
       }
+      const result = await this.installService.installPackageSilent(pkg.id, pkg.version);
+      completed++;
       progress.report({
-        message: `(${installed + 1}/${missing.length}) ${pkg.id}`,
+        message: `(${completed}/${missing.length}) ${pkg.id}`,
         increment: (1 / missing.length) * 100,
       });
-      const result = await this.installService.installPackage(pkg.id, pkg.version);
       if (result.success) {
         installed++;
         log(`[RestoreService] restored: ${pkg.id}@${pkg.version}`);
@@ -106,8 +112,30 @@ export class RestoreService {
         errors.push(`${pkg.id}: ${result.message}`);
         log(`[RestoreService] failed: ${pkg.id} - ${result.message}`);
       }
-    }
+    });
 
-    return { installed, total: missing.length, cancelled: false, errors };
+    return { installed, total: missing.length, cancelled: wasCancelled, errors };
+  }
+
+  /**
+   * Run async tasks over items with bounded concurrency.
+   * Up to `limit` tasks run at the same time; new ones start as slots free up.
+   */
+  private async runConcurrent<T>(
+    items: T[],
+    limit: number,
+    fn: (item: T) => Promise<void>,
+  ): Promise<void> {
+    const queue = [...items];
+    const workers = Array.from(
+      { length: Math.min(limit, items.length) },
+      async () => {
+        while (queue.length > 0) {
+          const item = queue.shift()!;
+          await fn(item);
+        }
+      },
+    );
+    await Promise.all(workers);
   }
 }

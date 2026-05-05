@@ -47,6 +47,7 @@ export interface INuGetService {
 export interface IPackageInstallService {
   initPersistentCache(globalState: vscode.Memento): void;
   installPackage(packageId: string, version: string): Promise<{ success: boolean; message: string }>;
+  installPackageSilent(packageId: string, version: string): Promise<{ success: boolean; message: string }>;
   isPackageDownloaded(packageId: string, version: string): boolean;
   getInstalledManifest(): InstalledPackageInfo[];
   recordInstall(packageId: string, version: string, fileName: string): void;

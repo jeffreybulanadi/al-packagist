@@ -40,6 +40,11 @@ const MAX_REDIRECT_DEPTH = 5;
 const CACHE_MAX_REGISTRATION_ENTRIES = 200;
 const CACHE_MAX_ENDPOINT_ENTRIES = 50;
 
+// Parallel download constants
+const PARALLEL_CHUNK_SIZE = 4 * 1024 * 1024;   // 4 MB per chunk
+const MIN_PARALLEL_BYTES = 2 * 1024 * 1024;    // only split files >= 2 MB
+const MAX_CHUNK_WORKERS = 6;                    // max concurrent byte-range requests
+
 // Reuse TCP connections across requests (massive speedup for sequential calls)
 const keepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: MAX_SOCKETS, timeout: SOCKET_TIMEOUT_MS });
 
@@ -1363,6 +1368,39 @@ export class NuGetService implements INuGetService {
   }
 
   async downloadBuffer(url: string, retries = 2): Promise<Buffer> {
+    // Attempt parallel chunk download. HEAD determines whether the server
+    // supports byte-range requests and how large the file is. Falls back
+    // to a single stream when the server does not advertise Accept-Ranges
+    // or the file is too small to benefit from splitting.
+    try {
+      const meta = await this.httpHead(url, MAX_REDIRECT_DEPTH);
+      const contentLength = parseInt((meta.headers['content-length'] as string) || '0', 10);
+      const acceptsRanges = (meta.headers['accept-ranges'] as string) === 'bytes';
+
+      if (acceptsRanges && contentLength >= MIN_PARALLEL_BYTES) {
+        const chunkCount = Math.min(
+          MAX_CHUNK_WORKERS,
+          Math.ceil(contentLength / PARALLEL_CHUNK_SIZE),
+        );
+        const chunkSize = Math.ceil(contentLength / chunkCount);
+        const resolvedUrl = meta.resolvedUrl;
+
+        const chunkBuffers = await Promise.all(
+          Array.from({ length: chunkCount }, (_, i) => {
+            const start = i * chunkSize;
+            const end = Math.min(start + chunkSize - 1, contentLength - 1);
+            return this.downloadBufferRange(resolvedUrl, start, end, retries);
+          }),
+        );
+        return Buffer.concat(chunkBuffers);
+      }
+    } catch {
+      // HEAD failed or range probing errored - continue to single stream
+    }
+    return this.downloadBufferStream(url, retries);
+  }
+
+  private async downloadBufferStream(url: string, retries = 2): Promise<Buffer> {
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
         return await this.downloadBufferOnce(url);
@@ -1382,6 +1420,113 @@ export class NuGetService implements INuGetService {
     throw new Error(`Download failed after ${retries + 1} attempts: ${url}`);
   }
 
+  private async downloadBufferRange(url: string, start: number, end: number, retries = 2): Promise<Buffer> {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await this.downloadBufferRangeOnce(url, start, end);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isRetryable = msg.includes('EAI_AGAIN') || msg.includes('ECONNRESET')
+          || msg.includes('ETIMEDOUT') || msg.includes('ENOTFOUND')
+          || msg.includes('timeout');
+        if (isRetryable && attempt < retries) {
+          log(`Range retry ${attempt + 1}/${retries} [${start}-${end}] - ${msg}`);
+          await new Promise(r => setTimeout(r, DOWNLOAD_RETRY_BASE_MS * (attempt + 1)));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error(`Range download failed after ${retries + 1} attempts`);
+  }
+
+  private downloadBufferRangeOnce(url: string, start: number, end: number): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const isHttps = url.startsWith('https');
+      const client = isHttps ? https : http;
+      const options = isHttps
+        ? { agent: keepAliveAgent, headers: { 'Range': `bytes=${start}-${end}` } }
+        : { headers: { 'Range': `bytes=${start}-${end}` } };
+
+      const request = client.get(url, options, (res) => {
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          this.downloadBufferRangeOnce(res.headers.location, start, end).then(resolve).catch(reject);
+          return;
+        }
+        // 206 Partial Content is the expected response; 200 means server ignored the Range header
+        if (!res.statusCode || (res.statusCode !== 206 && res.statusCode !== 200)) {
+          reject(new Error(`HTTP ${res.statusCode} on range request [${start}-${end}] for ${url}`));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let idleTimer = setTimeout(onIdle, DOWNLOAD_IDLE_TIMEOUT_MS);
+        function onIdle() {
+          request.destroy();
+          reject(new Error(`Range download stalled [${start}-${end}] for ${url}`));
+        }
+        res.on('data', chunk => {
+          chunks.push(chunk);
+          clearTimeout(idleTimer);
+          idleTimer = setTimeout(onIdle, DOWNLOAD_IDLE_TIMEOUT_MS);
+        });
+        res.on('end', () => {
+          clearTimeout(idleTimer);
+          resolve(Buffer.concat(chunks));
+        });
+      });
+      request.on('error', reject);
+      request.setTimeout(45_000, () => {
+        request.destroy();
+        reject(new Error(`Range download timeout [${start}-${end}] for ${url}`));
+      });
+    });
+  }
+
+  private httpHead(
+    url: string,
+    redirectsLeft = MAX_REDIRECT_DEPTH,
+  ): Promise<{ statusCode: number; headers: Record<string, string | string[] | undefined>; resolvedUrl: string }> {
+    return new Promise((resolve, reject) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        reject(new Error(`Invalid URL for HEAD: ${url}`));
+        return;
+      }
+      const isHttps = parsed.protocol === 'https:';
+      const client = isHttps ? https : http;
+      const options = {
+        method: 'HEAD' as const,
+        hostname: parsed.hostname,
+        port: parsed.port || (isHttps ? 443 : 80),
+        path: parsed.pathname + parsed.search,
+        agent: isHttps ? keepAliveAgent : undefined,
+      };
+      const request = client.request(options, (res) => {
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          if (redirectsLeft <= 0) {
+            reject(new Error(`Too many redirects for HEAD ${url}`));
+            return;
+          }
+          this.httpHead(res.headers.location, redirectsLeft - 1).then(resolve).catch(reject);
+          return;
+        }
+        resolve({
+          statusCode: res.statusCode ?? 0,
+          headers: res.headers as Record<string, string | string[] | undefined>,
+          resolvedUrl: url,
+        });
+      });
+      request.on('error', reject);
+      request.setTimeout(REQUEST_TIMEOUT_MS, () => {
+        request.destroy();
+        reject(new Error(`HEAD timeout for ${url}`));
+      });
+      request.end();
+    });
+  }
+
   private downloadBufferOnce(url: string): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const client = url.startsWith('https') ? https : http;
@@ -1395,8 +1540,6 @@ export class NuGetService implements INuGetService {
           return;
         }
         const chunks: Buffer[] = [];
-        // Use an idle timeout: reset on every chunk so large files don't timeout
-        // while actively downloading. 30s of no data = stalled connection.
         let idleTimer = setTimeout(onIdle, DOWNLOAD_IDLE_TIMEOUT_MS);
         function onIdle() {
           request.destroy();
@@ -1413,8 +1556,7 @@ export class NuGetService implements INuGetService {
         });
       });
       request.on('error', reject);
-      // Connection timeout: 45s to establish connection
-      request.setTimeout(45000, () => {
+      request.setTimeout(45_000, () => {
         request.destroy();
         reject(new Error(`Download connection timeout for ${url}`));
       });

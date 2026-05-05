@@ -60,58 +60,79 @@ export class PackageInstallService implements IPackageInstallService {
         cancellable: true,
       },
       async (progress, token) => {
-        try {
-          progress.report({ increment: 10, message: 'Preparing...' });
-          if (!fs.existsSync(targetDir)) {
-            fs.mkdirSync(targetDir, { recursive: true });
-          }
-
-          if (token.isCancellationRequested) {
-            return { success: false, message: 'Installation cancelled.' };
-          }
-
-          // Download the .nupkg
-          progress.report({ increment: 20, message: 'Downloading package...' });
-          const downloadUrl = this.nugetService.getDownloadUrl(packageId, version);
-          log(`Download URL: ${downloadUrl}`);
-          const buffer = await this.nugetService.downloadBuffer(downloadUrl);
-          log(`Downloaded ${buffer.length} bytes`);
-
-          if (token.isCancellationRequested) {
-            return { success: false, message: 'Installation cancelled.' };
-          }
-
-          // Extract .app file(s) from the .nupkg (ZIP archive)
-          progress.report({ increment: 40, message: 'Extracting .app...' });
-          const extracted = this.extractAppFiles(buffer, targetDir, packageId, version);
-
-          if (extracted.length === 0) {
-            // No .app found - save .nupkg as fallback
-            const fallbackPath = path.join(targetDir, `${packageId}.${version}.nupkg`);
-            fs.writeFileSync(fallbackPath, buffer);
-            return {
-              success: true,
-              message: `No .app found in package. Saved .nupkg to ${packagesFolder}/`,
-            };
-          }
-
-          progress.report({ increment: 30, message: 'Done!' });
-
-          const names = extracted.map(f => path.basename(f)).join(', ');
-          // Record each extracted .app in the manifest for update checking
-          for (const filePath of extracted) {
-            this.recordInstall(packageId, version, path.basename(filePath));
-          }
-          return {
-            success: true,
-            message: `Installed ${names} to ${packagesFolder}/`,
-          };
-        } catch (error) {
-          const errMsg = error instanceof Error ? error.message : String(error);
-          return { success: false, message: `Failed to install: ${errMsg}` };
+        progress.report({ increment: 10, message: 'Preparing...' });
+        if (!fs.existsSync(targetDir)) {
+          fs.mkdirSync(targetDir, { recursive: true });
         }
+        if (token.isCancellationRequested) {
+          return { success: false, message: 'Installation cancelled.' };
+        }
+        progress.report({ increment: 20, message: 'Downloading package...' });
+        const result = await this.downloadAndExtract(packageId, version, targetDir);
+        progress.report({ increment: 70, message: 'Done!' });
+        return result;
       }
     );
+  }
+
+  /**
+   * Install a package without a per-package progress notification.
+   * Used by RestoreService for concurrent batch installs where the caller
+   * owns the progress bar.
+   */
+  async installPackageSilent(
+    packageId: string,
+    version: string,
+  ): Promise<{ success: boolean; message: string }> {
+    const workspaceRoot = this.alProjectService.getWorkspaceRoot();
+    if (!workspaceRoot) {
+      return { success: false, message: 'No workspace folder open.' };
+    }
+    const config = vscode.workspace.getConfiguration('alPackagist');
+    const packagesFolder = config.get<string>('packagesFolder', '.alpackages');
+    const targetDir = path.join(workspaceRoot, packagesFolder);
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+    return this.downloadAndExtract(packageId, version, targetDir);
+  }
+
+  private async downloadAndExtract(
+    packageId: string,
+    version: string,
+    targetDir: string,
+  ): Promise<{ success: boolean; message: string }> {
+    const config = vscode.workspace.getConfiguration('alPackagist');
+    const packagesFolder = config.get<string>('packagesFolder', '.alpackages');
+    try {
+      const downloadUrl = this.nugetService.getDownloadUrl(packageId, version);
+      log(`Download URL: ${downloadUrl}`);
+      const buffer = await this.nugetService.downloadBuffer(downloadUrl);
+      log(`Downloaded ${buffer.length} bytes`);
+
+      const extracted = this.extractAppFiles(buffer, targetDir, packageId, version);
+
+      if (extracted.length === 0) {
+        const fallbackPath = path.join(targetDir, `${packageId}.${version}.nupkg`);
+        fs.writeFileSync(fallbackPath, buffer);
+        return {
+          success: true,
+          message: `No .app found in package. Saved .nupkg to ${packagesFolder}/`,
+        };
+      }
+
+      const names = extracted.map(f => path.basename(f)).join(', ');
+      for (const filePath of extracted) {
+        this.recordInstall(packageId, version, path.basename(filePath));
+      }
+      return {
+        success: true,
+        message: `Installed ${names} to ${packagesFolder}/`,
+      };
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      return { success: false, message: `Failed to install: ${errMsg}` };
+    }
   }
 
   /**

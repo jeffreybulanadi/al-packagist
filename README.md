@@ -10,13 +10,13 @@ Getting AL symbol packages onto your machine should not require a workaround. AL
 
 When you open an AL project targeting an older or on-premises Business Central version, the standard tooling falls short. The built-in download options pull from Microsoft's CDN but only surface the latest available build. If your customer is still running BC 22 on-premises, you need BC 22 symbols, not whatever shipped last month.
 
-AL Packagist reads the version you declared in `app.json`, queries Microsoft's artifact CDN to find the corresponding symbol packages, and installs them into `.alpackages`. It covers any BC version from the NuGet era onward, across 40+ country localizations, pulled live from the CDN so new releases appear without an extension update.
+AL Packagist reads the version you declared in `app.json`, queries Microsoft's artifact CDN to find the corresponding symbol packages, and installs them into `.alpackages`. It covers any BC version from the NuGet era onward, across 40+ country localizations. When Microsoft ships a new BC release, it appears in the version selector without an extension update.
 
 ## Features
 
 ### Package browser sidebar
 
-The sidebar has three tabs: Microsoft Symbols, AppSource, and any custom feeds you configure. The Microsoft Symbols tab lets you filter by BC version and country/region. Results load using a stale-while-revalidate strategy so the UI stays responsive even when the feed is slow.
+The sidebar has three tabs: Microsoft Symbols, AppSource, and any custom feeds you configure. The Microsoft Symbols tab lets you filter by BC version and country/region. Results load immediately from cache and update in the background.
 
 ### AppSource search
 
@@ -90,17 +90,9 @@ The sidebar will detect your project, read the BC version and country from `app.
 
 ## How version resolution works
 
-AL Packagist determines which BC version to target in this order:
+AL Packagist determines the BC version to target from your `app.json`. The `application` field is the primary source. If that is absent or set below the range where NuGet symbol packages exist, it falls back to the `platform` field. If neither yields a usable version, it uses the latest available from Microsoft's artifact CDN.
 
-1. The major version from the `application` field in `app.json` (for example, `"27.0.0.0"` resolves to BC 27 packages).
-2. The major version from the `platform` field, if `application` is absent or below the NuGet era.
-3. The latest major version from Microsoft's artifact CDN, if neither field yields a usable version.
-
-This means an on-premises project with `"application": "22.0.0.0"` will always restore BC 22 symbols, not whatever the CDN reports as current.
-
-## How the CDN integration works
-
-The version list, country list, and package metadata all come from Microsoft's artifact CDN and NuGet V3 feeds at runtime. Nothing is hardcoded. When Microsoft ships a new BC release, it appears in the version selector on the next CDN refresh without requiring an extension update. The extension caches responses with a stale-while-revalidate strategy so the UI loads immediately from cache and refreshes in the background.
+This means a project with `"application": "22.0.0.0"` will always restore BC 22 symbols, regardless of what the `platform` field says.
 
 ## License
 
