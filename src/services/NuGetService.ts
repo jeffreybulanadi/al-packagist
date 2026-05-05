@@ -712,9 +712,10 @@ export class NuGetService implements INuGetService {
         );
         data = raw.data.filter(pkg => !this.hasCountryInId(pkg.id));
       } else {
-        // "All countries" - plain search, no country filter
+        // "All countries" - oversample when searching so ranked results are not truncated by a small take
+        const sampleSize = searchQuery ? Math.max(take * 5, 100) : take;
         const params = new URLSearchParams({
-          q: searchQuery, skip: skip.toString(), take: take.toString(),
+          q: searchQuery, skip: skip.toString(), take: sampleSize.toString(),
           prerelease: prerelease.toString(), semVerLevel: '2.0.0',
         });
         const raw = await this.httpGetJson<NuGetSearchResponse>(

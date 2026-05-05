@@ -99,6 +99,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('alPackagist.refreshPackages', () => {
       nugetService.clearCache();
       artifactsService.clearCache();
+      installedProvider.refresh();
+      codeLensProvider.refresh();
     }),
 
     vscode.commands.registerCommand('alPackagist.refreshInstalled', () => {
@@ -147,6 +149,7 @@ export function activate(context: vscode.ExtensionContext): void {
             const result = await restoreService.restore(options, progress, token);
             installedProvider.refresh();
             statusBar.update();
+            codeLensProvider.refresh();
             if (result.cancelled) {
               vscode.window.showWarningMessage(`Restore cancelled. ${result.installed}/${result.total} installed.`);
             } else if (result.total === 0) {

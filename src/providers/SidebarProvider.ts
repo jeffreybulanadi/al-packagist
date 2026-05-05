@@ -278,7 +278,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       const packages = applyPublisherFilter(mapResponse(cached, payload.country));
       this.view?.webview.postMessage({
         type: 'searchResults',
-        payload: { packages, totalHits: packages.length, query: effectiveQuery },
+        payload: { packages, totalHits: cached.totalHits, query: effectiveQuery },
       });
       log(`[handleSearch] gen=${gen} served ${packages.length} from CACHE in ${Date.now() - t0}ms`);
     } else {
@@ -293,7 +293,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           const packages = applyPublisherFilter(mapResponse(quickResult, payload.country));
           this.view?.webview.postMessage({
             type: 'searchResults',
-            payload: { packages, totalHits: packages.length, query: effectiveQuery, partial: true },
+            payload: { packages, totalHits: quickResult.totalHits, query: effectiveQuery, partial: true },
           });
           log(`[handleSearch] gen=${gen} QUICK core results in ${Date.now() - t0}ms: ${packages.length} packages`);
         }).catch(() => {});
@@ -315,7 +315,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         const packages = applyPublisherFilter(mapResponse(freshResponse, payload.country));
         this.view?.webview.postMessage({
           type: 'searchResults',
-          payload: { packages, totalHits: packages.length, query: effectiveQuery },
+          payload: { packages, totalHits: freshResponse.totalHits, query: effectiveQuery },
         });
         if (cached) {
           log(`[handleSearch] gen=${gen} background refresh updated ${packages.length} results`);

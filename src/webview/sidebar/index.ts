@@ -11,7 +11,7 @@ const vscode = acquireVsCodeApi();
 
 // State
 let currentSkip = 0;
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 let packages: PackageSummary[] = [];
 let totalHits = 0;
 let isLoading = false;
@@ -170,9 +170,21 @@ function init(): void {
     browse();
   });
 
+  // IntersectionObserver auto-loads next page when sentinel enters viewport
+  const loadMoreObserver = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting && !isLoading && packages.length < totalHits) {
+      currentSkip += PAGE_SIZE;
+      fetchPackages(false);
+    }
+  }, { threshold: 0.1 });
+  loadMoreObserver.observe(moreEl);
+
+  // Keep manual button as fallback
   moreBtn.addEventListener('click', () => {
-    currentSkip += PAGE_SIZE;
-    fetchPackages(false);
+    if (!isLoading && packages.length < totalHits) {
+      currentSkip += PAGE_SIZE;
+      fetchPackages(false);
+    }
   });
 
   installAllBtn.addEventListener('click', () => {

@@ -25,6 +25,13 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
       watcher.onDidCreate(() => this._onDidChangeCodeLenses.fire()),
       watcher.onDidDelete(() => this._onDidChangeCodeLenses.fire()),
     );
+    const dirWatcher = vscode.workspace.createFileSystemWatcher('**/.alpackages/');
+    this.disposables.push(
+      dirWatcher,
+      dirWatcher.onDidCreate(() => this._onDidChangeCodeLenses.fire()),
+      dirWatcher.onDidDelete(() => this._onDidChangeCodeLenses.fire()),
+      dirWatcher.onDidChange(() => this._onDidChangeCodeLenses.fire()),
+    );
   }
 
   refresh(): void {
@@ -124,8 +131,12 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
     const depGuid = dep.id.toLowerCase();
 
     for (const [pkgId, info] of manifestMap) {
-      if (pkgId.includes(depGuid)) {
-        // Found a matching installed package - check version
+      const depName = dep.name.toLowerCase().replace(/\s+/g, '');
+      if (pkgId.includes(depGuid) || pkgId.includes(depName)) {
+        // Verify the file is actually present - manifest may be stale after deletion
+        const pkgIdForCheck = `${info.packageId.split('.')[0]}.${dep.name.replace(/\s+/g, '')}.symbols`;
+        const fileExists = this.installService.isPackageDownloaded(pkgIdForCheck, info.version);
+        if (!fileExists) { break; }  // File gone - fall through to missing
         const depMajor = parseInt(dep.version.split('.')[0], 10);
         const installedMajor = parseInt(info.version.split('.')[0], 10);
         if (installedMajor < depMajor) {
