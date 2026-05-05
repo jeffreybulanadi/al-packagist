@@ -30,7 +30,7 @@ interface CachedEndpoints {
 const CACHE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours - BC packages rarely change
 
 // HTTP tuning constants
-const MAX_SOCKETS = 10;
+const MAX_SOCKETS = 48;              // sized for RESTORE_CONCURRENCY * MAX_CHUNK_WORKERS
 const SOCKET_TIMEOUT_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 25_000;
 const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
@@ -41,12 +41,25 @@ const CACHE_MAX_REGISTRATION_ENTRIES = 200;
 const CACHE_MAX_ENDPOINT_ENTRIES = 50;
 
 // Parallel download constants
-const PARALLEL_CHUNK_SIZE = 4 * 1024 * 1024;   // 4 MB per chunk
-const MIN_PARALLEL_BYTES = 2 * 1024 * 1024;    // only split files >= 2 MB
-const MAX_CHUNK_WORKERS = 6;                    // max concurrent byte-range requests
+const PARALLEL_CHUNK_SIZE = 2 * 1024 * 1024;   // 2 MB per chunk - smaller = more parallel granularity
+const MIN_PARALLEL_BYTES = 512 * 1024;          // 512 KB threshold - more files get parallel treatment
+const MAX_CHUNK_WORKERS = 8;                    // concurrent byte-range requests per file in pool
 
-// Reuse TCP connections across requests (massive speedup for sequential calls)
-const keepAliveAgent = new https.Agent({ keepAlive: true, maxSockets: MAX_SOCKETS, timeout: SOCKET_TIMEOUT_MS });
+// Known BC Azure DevOps CDN hosts - these always support byte-range requests,
+// so we skip the HEAD probe and use the first range response headers instead.
+const KNOWN_BC_CDN_HOSTS = [
+  'dynamicssmb2.pkgs.visualstudio.com',
+  'pkgs.dev.azure.com',
+];
+
+// Reuse TCP connections across requests (massive speedup for sequential calls).
+// keepAliveMsecs keeps connections warm between bursts of chunk requests.
+const keepAliveAgent = new https.Agent({
+  keepAlive: true,
+  maxSockets: MAX_SOCKETS,
+  timeout: SOCKET_TIMEOUT_MS,
+  keepAliveMsecs: 30_000,
+});
 
 // Known BC package prefixes - used only for nuget.org filtering
 const BC_PACKAGE_PREFIXES = [
@@ -1369,10 +1382,20 @@ export class NuGetService implements INuGetService {
   }
 
   async downloadBuffer(url: string, retries = 2): Promise<Buffer> {
-    // Attempt parallel chunk download. HEAD determines whether the server
-    // supports byte-range requests and how large the file is. Falls back
-    // to a single stream when the server does not advertise Accept-Ranges
-    // or the file is too small to benefit from splitting.
+    // Known BC CDN feeds always support byte-range requests. Use the fast path that
+    // eliminates the HEAD probe: the first range response headers carry Content-Range
+    // with the total file size, letting us fire all remaining chunks immediately
+    // while the first chunk body is still downloading.
+    if (KNOWN_BC_CDN_HOSTS.some(h => url.includes(h))) {
+      try {
+        return await this.downloadBufferFastPath(url, retries, MAX_REDIRECT_DEPTH);
+      } catch {
+        // Fast path failed - fall through to stream download
+      }
+      return this.downloadBufferStream(url, retries);
+    }
+
+    // Generic HEAD-probe path for nuget.org and other feeds.
     try {
       const meta = await this.httpHead(url, MAX_REDIRECT_DEPTH);
       const contentLength = parseInt((meta.headers['content-length'] as string) || '0', 10);
@@ -1399,6 +1422,138 @@ export class NuGetService implements INuGetService {
       // HEAD failed or range probing errored - continue to single stream
     }
     return this.downloadBufferStream(url, retries);
+  }
+
+  /**
+   * Fast download for known BC Azure DevOps CDN hosts.
+   *
+   * Sends Range: bytes=0-{CHUNK_SIZE-1} immediately - no separate HEAD request.
+   * The 206 response carries Content-Range: bytes 0-N/TOTAL in its headers, giving
+   * us the total file size before the body even starts arriving. The moment those
+   * headers land we fire all remaining chunks concurrently, overlapping with the
+   * first chunk body transfer. Effective timeline:
+   *
+   *   first-chunk-headers (~150ms) + max(first-chunk-body, remaining-chunks) = ~350ms
+   *   vs OLD: HEAD (~150ms) + all-chunks-parallel (~400ms) = ~550ms
+   */
+  private downloadBufferFastPath(url: string, retries: number, redirectsLeft: number): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const isHttps = url.startsWith('https');
+      const client = isHttps ? https : http;
+      const options = isHttps
+        ? { agent: keepAliveAgent, headers: { 'Range': `bytes=0-${PARALLEL_CHUNK_SIZE - 1}` } }
+        : { headers: { 'Range': `bytes=0-${PARALLEL_CHUNK_SIZE - 1}` } };
+
+      const request = client.get(url, options, (res) => {
+        // Follow redirects
+        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          if (redirectsLeft <= 0) { reject(new Error('Too many redirects')); return; }
+          res.resume();
+          this.downloadBufferFastPath(res.headers.location, retries, redirectsLeft - 1)
+            .then(resolve).catch(reject);
+          return;
+        }
+
+        // Server returned 200 (does not support byte ranges) - collect full body
+        if (res.statusCode === 200) {
+          const pieces: Buffer[] = [];
+          let idleTimerFull = setTimeout(onIdleFull, DOWNLOAD_IDLE_TIMEOUT_MS);
+          function onIdleFull() { request.destroy(); reject(new Error(`Download stalled for ${url}`)); }
+          res.on('data', c => { pieces.push(c); clearTimeout(idleTimerFull); idleTimerFull = setTimeout(onIdleFull, DOWNLOAD_IDLE_TIMEOUT_MS); });
+          res.on('end', () => { clearTimeout(idleTimerFull); resolve(Buffer.concat(pieces)); });
+          res.on('error', (e) => { clearTimeout(idleTimerFull); reject(e); });
+          return;
+        }
+
+        if (res.statusCode !== 206) {
+          reject(new Error(`HTTP ${res.statusCode} on fast-path range for ${url}`));
+          return;
+        }
+
+        // Parse total file size from Content-Range: bytes 0-N/TOTAL
+        const contentRange = res.headers['content-range'] as string | undefined;
+        let totalSize: number | undefined;
+        if (contentRange) {
+          const m = contentRange.match(/\/(\d+)$/);
+          if (m) { totalSize = parseInt(m[1], 10); }
+        }
+
+        // Collect first chunk body
+        const firstPieces: Buffer[] = [];
+        let idleTimer = setTimeout(onIdle, DOWNLOAD_IDLE_TIMEOUT_MS);
+        function onIdle() { request.destroy(); reject(new Error(`Fast-path first chunk stalled for ${url}`)); }
+        res.on('data', c => {
+          firstPieces.push(c);
+          clearTimeout(idleTimer);
+          idleTimer = setTimeout(onIdle, DOWNLOAD_IDLE_TIMEOUT_MS);
+        });
+
+        // Fire remaining chunks RIGHT NOW - concurrent with the first chunk body.
+        // Workers start immediately (before res 'end' fires), so they download
+        // in parallel while this response body is still arriving.
+        let remainingPromise: Promise<Buffer[]> = Promise.resolve([]);
+        if (totalSize !== undefined && totalSize > PARALLEL_CHUNK_SIZE) {
+          const numChunks = Math.ceil(totalSize / PARALLEL_CHUNK_SIZE);
+          const tasks = Array.from({ length: numChunks - 1 }, (_, i): () => Promise<Buffer> => {
+            const start = (i + 1) * PARALLEL_CHUNK_SIZE;
+            const end = Math.min(start + PARALLEL_CHUNK_SIZE - 1, totalSize! - 1);
+            return () => this.downloadBufferRange(url, start, end, retries);
+          });
+          remainingPromise = this.runChunkPool(tasks, MAX_CHUNK_WORKERS);
+        }
+
+        res.on('end', () => {
+          clearTimeout(idleTimer);
+          const firstChunk = Buffer.concat(firstPieces);
+          if (totalSize === undefined || totalSize <= PARALLEL_CHUNK_SIZE) {
+            resolve(firstChunk);
+            return;
+          }
+          remainingPromise
+            .then(rest => resolve(Buffer.concat([firstChunk, ...rest])))
+            .catch(reject);
+        });
+
+        res.on('error', (e) => { clearTimeout(idleTimer); reject(e); });
+      });
+
+      request.on('error', (err) => {
+        const msg = err.message;
+        const isRetryable = msg.includes('EAI_AGAIN') || msg.includes('ECONNRESET')
+          || msg.includes('ETIMEDOUT') || msg.includes('ENOTFOUND');
+        if (isRetryable && retries > 0) {
+          setTimeout(
+            () => this.downloadBufferFastPath(url, retries - 1, redirectsLeft).then(resolve).catch(reject),
+            DOWNLOAD_RETRY_BASE_MS,
+          );
+        } else {
+          reject(err);
+        }
+      });
+
+      request.setTimeout(45_000, () => {
+        request.destroy();
+        reject(new Error(`Fast-path download timeout for ${url}`));
+      });
+    });
+  }
+
+  /**
+   * Bounded concurrency pool for chunk downloads.
+   * Starts up to `concurrency` tasks simultaneously; refills slots as tasks finish.
+   * Results are returned in the original task order regardless of completion order.
+   */
+  private async runChunkPool(tasks: Array<() => Promise<Buffer>>, concurrency: number): Promise<Buffer[]> {
+    const results: Buffer[] = new Array(tasks.length);
+    const queue = tasks.map((fn, i) => ({ fn, i }));
+    const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+      while (queue.length > 0) {
+        const item = queue.shift()!;
+        results[item.i] = await item.fn();
+      }
+    });
+    await Promise.all(workers);
+    return results;
   }
 
   private async downloadBufferStream(url: string, retries = 2): Promise<Buffer> {

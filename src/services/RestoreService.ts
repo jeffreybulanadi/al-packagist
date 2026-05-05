@@ -15,7 +15,7 @@ export interface RestoreResult {
   errors: string[];
 }
 
-const RESTORE_CONCURRENCY = 4;
+const RESTORE_CONCURRENCY = 6;
 
 export class RestoreService {
   constructor(
