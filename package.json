@@ -18,9 +18,9 @@
     "theme": "dark"
   },
   "bugs": {
-    "url": "https://github.com/jeffreybulanadi/ALPackagist/issues"
+    "url": "https://github.com/jeffreybulanadi/al-packagist/issues"
   },
-  "homepage": "https://github.com/jeffreybulanadi/ALPackagist#readme",
+  "homepage": "https://github.com/jeffreybulanadi/al-packagist#readme",
   "keywords": [
     "business central",
     "al",
@@ -37,7 +37,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/jeffreybulanadi/ALPackagist"
+    "url": "https://github.com/jeffreybulanadi/al-packagist"
   },
   "activationEvents": [
     "workspaceContains:app.json"

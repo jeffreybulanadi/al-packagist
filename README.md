@@ -1,98 +1,161 @@
 # AL Packagist
 
-[![Version](https://img.shields.io/visual-studio-marketplace/v/jeffreybulanadi.al-packagist?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=jeffreybulanadi.al-packagist)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/jeffreybulanadi.al-packagist)](https://marketplace.visualstudio.com/items?itemName=jeffreybulanadi.al-packagist)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/github/package-json/v/jeffreybulanadi/al-packagist?color=0078D4&label=version)](package.json)
+[![Tests](https://img.shields.io/github/actions/workflow/status/jeffreybulanadi/al-packagist/ci.yml?label=tests)](https://github.com/jeffreybulanadi/al-packagist/actions)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![License: MIT](https://img.shields.io/github/license/jeffreybulanadi/al-packagist)](LICENSE)
 
-Getting AL symbol packages onto your machine should not require a workaround. AL Packagist gives you a package browser directly in VS Code, version-aware and region-aware, so you can find and install the exact symbols your project needs without leaving the editor.
+A VS Code extension that lets you browse, search, and install Business Central AL symbol packages for any version, cloud or on-premises, without leaving the editor.
 
-## The problem it solves
+## Why this exists
 
-When you open an AL project targeting an older or on-premises Business Central version, the standard tooling falls short. The built-in download options pull from Microsoft's CDN but only surface the latest available build. If your customer is still running BC 22 on-premises, you need BC 22 symbols, not whatever shipped last month.
+The built-in AL tooling in VS Code only surfaces the latest available symbols from Microsoft. That works fine if you are targeting the current cloud release, but not if your project or your customer is running an older or on-premises BC version.
 
-AL Packagist reads the version you declared in `app.json`, queries Microsoft's artifact CDN to find the corresponding symbol packages, and installs them into `.alpackages`. It covers any BC version from the NuGet era onward, across 40+ country localizations. When Microsoft ships a new BC release, it appears in the version selector without an extension update.
+AL Packagist reads the BC version you declared in `app.json` and fetches the exact symbol packages for that version. A project targeting BC 22 gets BC 22 symbols. A project targeting BC 27 gets BC 27 symbols. New BC releases appear in the version selector automatically without waiting for an extension update.
+
+It covers any BC version from the NuGet package era onward, across 40+ country localizations, and also exposes the full AppSource symbol feed so you can install ISV packages the same way.
+
+## Requirements
+
+- VS Code 1.85.0 or later
+- An AL project with an `app.json` at the workspace root
+
+## Getting started
+
+1. Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=jeffreybulanadi.al-packagist).
+2. Open a folder containing an `app.json`.
+3. Click the AL Packagist icon in the Activity Bar.
+
+The sidebar reads your `app.json` and loads the matching symbol packages automatically.
 
 ## Features
 
 ### Package browser sidebar
 
-The sidebar has three tabs: Microsoft Symbols, AppSource, and any custom feeds you configure. The Microsoft Symbols tab lets you filter by BC version and country/region. Results load immediately from cache and update in the background.
+The sidebar shows three tabs: **Microsoft Symbols**, **AppSource**, and any **custom feeds** you have configured.
+
+- **Microsoft Symbols** -- filter by BC version and country/region. The version list is pulled live from Microsoft's artifact CDN.
+- **AppSource** -- search by publisher name, extension name, or both. Results load the first 50 and continue loading as you scroll.
+- **Custom feeds** -- any NuGet V3 feed you add in settings shows up here as its own tab.
+
+Results are served from cache immediately and refreshed in the background, so the list appears without waiting for the network.
 
 ### AppSource search
 
-The AppSource tab has dedicated Publisher and Extension name fields rather than a single generic box. You can narrow by publisher alone, extension name alone, or both together. Results are filtered client-side as well, so publisher names that appear in the package ID but not the authors list are still matched correctly.
+The AppSource tab has a dedicated **Publisher** field and a separate **Extension name** field. You can search by either or both. Publisher names with spaces work correctly -- "Professional Advantage" finds the same results as "ProfessionalAdvantage" because the search normalizes the input to match how NuGet package IDs are formatted.
 
 ### Package detail panel
 
-Clicking any result opens a detail view showing the package description, full version history sorted by publish date with yanked versions excluded, the dependency tree, and a one-click install button. Project and license URLs render as clickable links.
+Clicking any package opens a detail panel showing:
+
+- Description, authors, and tags
+- Full version history sorted by publish date, with yanked versions excluded
+- Dependency tree
+- Project and license URLs as clickable links
+- One-click install for any listed version
 
 ### app.json CodeLens
 
-When you open `app.json`, AL Packagist places a status label above each dependency entry: Installed with the current version, Outdated with the version gap, or Missing with a link to restore. A summary line above the dependencies array shows how many are installed and how many are missing.
+When you open `app.json`, AL Packagist places inline status labels above each entry in the `dependencies` array:
+
+| Status | What it means |
+|---|---|
+| `Installed vX.X.X.X` | Package is present in `.alpackages` |
+| `Outdated -- vX installed, vY available` | A newer version is available |
+| `Missing -- click to restore` | Package is not in `.alpackages` |
+
+A summary line above the array shows the count of installed and missing packages. Clicking the summary line runs Restore All Packages.
 
 ### Restore All Packages
 
-The restore command resolves the full dependency tree for your project and installs everything that is not already in `.alpackages`. It reads the BC version from the `application` field in `app.json`, which maps directly to the NuGet package version series (for example, BC 27 corresponds to the 27.x.x.x package range). If no version is declared, it falls back to the latest available from the CDN.
+Resolves the full dependency list for the current project and downloads anything not already in `.alpackages`.
+
+Version resolution order:
+
+1. `application` field in `app.json` -- this is the primary source (e.g. `"22.0.0.0"` targets BC 22 packages)
+2. `platform` field in `app.json` -- used as fallback if `application` is absent
+3. Latest available from Microsoft's CDN -- used if neither field is present
+
+### Setup Project
+
+A one-click action in the sidebar that installs all packages listed in `app.json`'s `dependencies` array. It asks which country localisation to use, resolves the correct version for each package, and installs in parallel.
 
 ### Install Core Symbols
 
-The Install Core Symbols action fetches Platform, Application, System, SystemApplication, and BaseApplication in one step. The version list comes from Microsoft's artifact CDN rather than a hardcoded list, so new BC releases show up automatically.
+Fetches the five core packages in one step: Platform, Application, System, SystemApplication, and BaseApplication. Uses the version from your `app.json` or falls back to the latest if no version is declared.
 
 ### Check for Updates
 
-The extension checks your installed packages against the feed in the background when you open a project. If newer versions are available, a notification appears in the sidebar. You can also trigger a manual check from the command palette.
+Runs in the background when you open a project. If any installed package has a newer version available, a notification bar appears in the sidebar showing which packages can be updated. You can update all at once or per package, and you can also trigger a manual check from the command palette.
 
 ### Installed Packages tree view
 
-The Installed Packages panel lists every `.app` file currently in your packages folder. You can inspect, reveal in the file explorer, or remove packages from there.
+Lists every `.app` file in your packages folder. Right-click any entry to reveal it in File Explorer or remove it.
 
 ### Custom feeds
 
-Private registries and Azure DevOps artifact feeds are supported. Add a feed name and NuGet V3 service index URL in settings and it appears as a tab in the sidebar alongside the built-in feeds.
-
-## Getting started
-
-1. Install from the VS Code Marketplace.
-2. Open a folder containing an `app.json`.
-3. Click the AL Packagist icon in the Activity Bar.
-
-The sidebar will detect your project, read the BC version and country from `app.json` and your settings, and load the matching symbols.
-
-## Settings
-
-| Setting | Default | Description |
-|---|---|---|
-| `alPackagist.defaultCountry` | `w1` | Country/region filter used when no project-specific country is set |
-| `alPackagist.packagesFolder` | `.alpackages` | Folder where downloaded packages are stored, relative to the workspace root |
-| `alPackagist.includePrerelease` | `false` | Include prerelease versions in search results |
-| `alPackagist.autoRestoreOnOpen` | `true` | Check for missing symbols when a project is opened and offer to restore them |
-| `alPackagist.customFeeds` | `[]` | Additional NuGet V3 feeds shown as tabs in the sidebar |
-
-### Adding a custom feed
+Add private registries or Azure DevOps artifact feeds in settings. Each feed appears as a tab in the sidebar.
 
 ```json
 "alPackagist.customFeeds": [
   {
-    "name": "Company Feed",
+    "name": "Company Internal",
     "url": "https://pkgs.dev.azure.com/myorg/_packaging/myfeed/nuget/v3/index.json"
   }
 ]
 ```
 
+## Settings
+
+| Setting | Default | Description |
+|---|---|---|
+| `alPackagist.defaultCountry` | `w1` | Default country/region filter when no project-specific country is detected |
+| `alPackagist.packagesFolder` | `.alpackages` | Output folder for downloaded packages, relative to workspace root |
+| `alPackagist.includePrerelease` | `false` | Include prerelease versions in search results |
+| `alPackagist.autoRestoreOnOpen` | `true` | Check for missing packages when a project opens and prompt to restore |
+| `alPackagist.customFeeds` | `[]` | Additional NuGet V3 feeds to show as tabs in the sidebar |
+
 ## Commands
 
-| Command | Description |
+| Command | What it does |
 |---|---|
-| `AL Packagist: Restore All Packages` | Resolves and installs all missing dependencies for the current project |
-| `AL Packagist: Check for Updates` | Checks installed packages for available upgrades |
-| `AL Packagist: Refresh Packages` | Clears the search cache and reloads results |
-| `AL Packagist: Open Package Browser` | Opens the full-panel browser view |
+| `AL Packagist: Restore All Packages` | Resolves and installs all missing packages for the current project |
+| `AL Packagist: Check for Updates` | Checks installed packages for newer versions |
+| `AL Packagist: Refresh Packages` | Clears the search cache and reloads the current feed |
+| `AL Packagist: Open Package Browser` | Opens the full-panel package browser |
 
 ## How version resolution works
 
-AL Packagist determines the BC version to target from your `app.json`. The `application` field is the primary source. If that is absent or set below the range where NuGet symbol packages exist, it falls back to the `platform` field. If neither yields a usable version, it uses the latest available from Microsoft's artifact CDN.
+AL Packagist maps your declared BC version to a NuGet package version range. The major version segment is the key:
 
-This means a project with `"application": "22.0.0.0"` will always restore BC 22 symbols, regardless of what the `platform` field says.
+| `app.json` value | Packages installed |
+|---|---|
+| `"application": "22.0.0.0"` | BC 22.x.x.x series |
+| `"application": "27.0.0.0"` | BC 27.x.x.x series |
+| Neither field present | Latest available from CDN |
+
+This is intentional. If your customer is still on BC 22, you always get BC 22 symbols regardless of what the platform field says or what the latest BC release is.
+
+## Running tests
+
+```bash
+npm test
+```
+
+This runs integration tests followed by end-to-end UI tests. The test suite requires a VS Code installation accessible on the machine.
+
+## Building from source
+
+```bash
+npm install
+npm run build
+```
+
+To package a `.vsix`:
+
+```bash
+npm run package
+```
 
 ## License
 
