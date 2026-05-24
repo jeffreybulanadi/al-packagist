@@ -464,7 +464,7 @@ function renderVersionPanel(
 ): string {
   const hiddenAttr = idx === 0 ? "" : " hidden";
   const extra = checked !== null
-    ? `<p class="rn-tagline">AL Packagist by Jeffrey Bulanadi</p>` +
+    ? `<p class="rn-tagline">by Jeffrey Bulanadi</p>` +
       `<p class="rn-date">Released ${esc(r.fmtDate)}</p>` +
       `<label class="rn-setting"><input type="checkbox" id="chk"${checked}> Show release notes after an update</label>` +
       `<p class="rn-social">Follow on ${SOCIAL_LINKS}</p>`

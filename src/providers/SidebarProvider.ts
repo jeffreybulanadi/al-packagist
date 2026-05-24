@@ -784,8 +784,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       font-size: 13px;
       color: var(--vscode-foreground);
       background: var(--vscode-sideBar-background);
-      overflow-x: hidden;
+      overflow: hidden;
       line-height: 1.4;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
     }
 
     /* Header / Filters */
@@ -1320,6 +1323,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       font-weight: 600;
       border-bottom-color: var(--vscode-button-background, #002050);
     }
+
+    .scroll-area {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
   </style>
 </head>
 <body>
@@ -1376,6 +1386,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     </div>
   </div>
 
+  <div class="scroll-area">
   <!-- Welcome state (first load) -->
   <div id="welcome" class="welcome">
     <div class="welcome-icon">
@@ -1405,6 +1416,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
   <div id="count" class="count-bar hidden"></div>
   <div id="packageList" class="pkg-list" tabindex="0"></div>
   <div id="more" class="more-area hidden"><button class="more-btn" id="moreBtn">Load more</button></div>
+  </div>
 
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>

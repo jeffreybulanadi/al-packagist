@@ -40,6 +40,7 @@ const retryBtn = document.getElementById('retryBtn')!;
 const countEl = document.getElementById('count')!;
 const moreEl = document.getElementById('more')!;
 const moreBtn = document.getElementById('moreBtn')!;
+const scrollArea = document.querySelector('.scroll-area') as HTMLElement;
 const actionRow = document.getElementById('actionRow')!;
 const installAllBtn = document.getElementById('installAllBtn') as HTMLButtonElement;
 const installProgress = document.getElementById('installProgress')!;
@@ -176,7 +177,7 @@ function init(): void {
       currentSkip += PAGE_SIZE;
       fetchPackages(false);
     }
-  }, { threshold: 0, rootMargin: '300px 0px' });
+  }, { threshold: 0, rootMargin: '300px 0px', root: scrollArea });
   loadMoreObserver.observe(moreEl);
 
   // Keep manual button as fallback
