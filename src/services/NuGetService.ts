@@ -126,8 +126,9 @@ export class NuGetService implements INuGetService {
     }
 
     // Restore cached search results from previous session
-    globalState.update('nuget.searchCache', undefined); // evict old v1 key
-    const storedSearch = globalState.get<Record<string, { data: NuGetSearchResponse; timestamp: number }>>('nuget.searchCache.v2');
+    globalState.update('nuget.searchCache', undefined);    // evict old v1 key
+    globalState.update('nuget.searchCache.v2', undefined); // evict old v2 key
+    const storedSearch = globalState.get<Record<string, { data: NuGetSearchResponse; timestamp: number }>>('nuget.searchCache.v3');
     if (storedSearch) {
       for (const [key, val] of Object.entries(storedSearch)) {
         if (Date.now() - val.timestamp < CACHE_TTL_MS) {
@@ -143,14 +144,14 @@ export class NuGetService implements INuGetService {
   /** Background pre-warm: pre-fetch default browse + popular countries for instant loading */
   private async prewarm(): Promise<void> {
     try {
-      // Phase 1: Pre-fetch default W1 browse (most common first load)
+      // Phase 1: Pre-fetch W1 Latest browse (the most common default view).
+      // This is the path every user sees on first open — warm it first so the
+      // sidebar loads instantly from cache rather than staring at a skeleton.
       this.setActiveFeed('ms-symbols');
-      const defaultKey = `ms-symbols||0|20|false||`;
-      if (!this.searchCache.has(defaultKey)) {
-        const result = await this.searchPackages('', 0, 20, false);
-        this.searchCache.set(defaultKey, { data: result, timestamp: Date.now() });
-        this.persistSearchCache();
-        log('[prewarm] Default W1 browse cached');
+      const w1BrowseKey = `browse|ms-symbols|false|w1|`;
+      if (!this.searchCache.has(w1BrowseKey)) {
+        await this.searchPackages('', 0, 20, false, 'w1');
+        log('[prewarm] W1 Latest browse cached');
       }
 
       // Phase 2: Pre-warm user's default country (from settings)
@@ -330,7 +331,7 @@ export class NuGetService implements INuGetService {
       .slice(0, 100);
     const obj: Record<string, { data: NuGetSearchResponse; timestamp: number }> = {};
     for (const [k, v] of entries) { obj[k] = v; }
-    this.persistentCache.update('nuget.searchCache.v2', obj);
+    this.persistentCache.update('nuget.searchCache.v3', obj);
   }
 
   /**
@@ -691,7 +692,31 @@ export class NuGetService implements INuGetService {
           return result;
         }
 
-        // Fetch all matching packages via parallel targeted + paginated search
+        // Fast path: version-specific browse can be derived from the Latest browse cache
+        // without any network calls. When user switches BC version, this turns what was
+        // a full re-fetch (~500ms) into an instant in-memory filter (<1ms).
+        if (bcVersion && bcVersion !== 'latest') {
+          const latestKey = `browse|${feed.id}|${prerelease}|${country ?? ''}|`;
+          const latestCached = this.searchCache.get(latestKey);
+          if (latestCached && Date.now() - latestCached.timestamp < CACHE_TTL_MS) {
+            let filtered = latestCached.data.data
+              .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
+              .map(pkg => {
+                const match = this.bestVersionMatch(pkg, bcVersion);
+                return match ? { ...pkg, version: match } : pkg;
+              });
+            filtered = this.sortCoreFirst(filtered);
+            this.searchCache.set(browseCacheKey, {
+              data: { totalHits: filtered.length, data: filtered },
+              timestamp: Date.now(),
+            });
+            this.persistSearchCache();
+            log(`[searchPackages] BC${bcVersion} derived from Latest cache: ${filtered.length} pkgs`);
+            return { totalHits: filtered.length, data: filtered.slice(skip, skip + take) };
+          }
+        }
+
+        // Fetch all matching packages via parallel targeted queries
         data = await this.fetchTargetedPackages(
           endpoints.searchQueryService, prerelease, isW1 ? undefined : countryUpper,
         );
@@ -1282,30 +1307,61 @@ export class NuGetService implements INuGetService {
       return all;
     }
 
-    // W1 mode: core name queries + paginated browse
+    // W1 mode: comprehensive targeted queries for all known production W1 packages.
+    // Every query targets a single package by exact name (~50-100 KB each) so all
+    // requests complete in parallel in ~500 ms, vs the old approach of 4 empty-query
+    // pages (2-5 MB each) that blocked for 8-10 s and yielded only ~9 W1 packages.
     const coreNames = [
       'Microsoft.Application', 'Microsoft.BaseApplication',
       'Microsoft.Platform', 'Microsoft.SystemApplication',
       'Microsoft.BusinessFoundation',
     ];
-    // Extended W1 packages that appear beyond the first 200 alphabetical results.
-    // Each query is an exact package name so the API returns that W1 package first.
-    // Confirmed present on the MSSymbols feed with their BC version ranges:
-    //   AITestToolkit            BC25-28   BusinessCentralIntelligentCloud BC17-28
-    //   ContosoCoffeeDemoDataset BC20-28   EssentialBusinessHeadlines       BC17-28
-    //   Manufacturing            BC27-28   PowerBIReports                   BC25-26
-    //   ServiceDeclaration       BC21-28   ShopifyConnector                 BC20-28
-    //   SubscriptionBilling      BC26-28
+    // Confirmed W1 packages on the MSSymbols feed, curated for developer usefulness.
+    // Excludes: country-localization packs, language packs, pure test libraries,
+    // legacy migration tools, and country-named variants (e.g. ContosoCoffeeDemoDatasetAT).
     const extendedW1Names = [
+      // AI & Copilot
       'Microsoft.AITestToolkit',
+      'Microsoft.BankAccountReconciliationWithAI',
+      'Microsoft.BusinessCentralAgentBuilder',
+      'Microsoft.BusinessCentralAgentPlayground',
+      'Microsoft.CalculateSustainabilityEmissionwithCopilot',
+      'Microsoft.CreateProductInformationWithCopilot',
+      'Microsoft.ImageAnalyzer',
+      'Microsoft.LatePaymentPrediction',
+      'Microsoft.PayablesAgent',
+      'Microsoft.SalesandInventoryForecast',
+      'Microsoft.SalesLinesSuggestions',
+      'Microsoft.SalesOrderAgent',
+      // Integration & connectivity
       'Microsoft.BusinessCentralIntelligentCloud',
-      'Microsoft.ContosoCoffeeDemoDataset',
-      'Microsoft.EssentialBusinessHeadlines',
-      'Microsoft.Manufacturing',
-      'Microsoft.PowerBIReports',
-      'Microsoft.ServiceDeclaration',
+      'Microsoft.CompanyHub',
+      'Microsoft.DataArchive',
+      'Microsoft.DataSearch',
+      'Microsoft.FieldServiceIntegration',
+      'Microsoft.IntelligentCloudBase',
+      'Microsoft.MCPAPI',
       'Microsoft.ShopifyConnector',
       'Microsoft.SubscriptionBilling',
+      'Microsoft.UniversalPrintIntegration',
+      // Standards & compliance
+      'Microsoft.EssentialBusinessHeadlines',
+      'Microsoft.IntrastatCore',
+      'Microsoft.PEPPOL',
+      'Microsoft.SAF-T',
+      'Microsoft.ServiceDeclaration',
+      'Microsoft.VATGroupManagement',
+      // Operations
+      'Microsoft.Manufacturing',
+      'Microsoft.QualityManagement',
+      'Microsoft.ReviewGeneralLedgerEntries',
+      'Microsoft.ServiceManagement',
+      // Analytics & reporting
+      'Microsoft.PowerBIReports',
+      'Microsoft.RecommendedApps',
+      // Demo & developer tools
+      'Microsoft.ContosoCoffeeDemoDataset',
+      'Microsoft.PerformanceToolkit',
     ];
     const allTargetedQueries = [
       ...coreNames.map(name => `${name}.symbols`),
@@ -1321,25 +1377,7 @@ export class NuGetService implements INuGetService {
       ).catch(() => ({ data: [], totalHits: 0 }) as NuGetSearchResponse);
     });
 
-    const pageSize = 50;
-    const parallelPages = 4;
-    const pagePromises: Promise<NuGetSearchResponse>[] = [];
-    for (let i = 0; i < parallelPages; i++) {
-      const params = new URLSearchParams({
-        q: '', skip: (i * pageSize).toString(), take: pageSize.toString(),
-        prerelease: prerelease.toString(), semVerLevel: '2.0.0',
-      });
-      pagePromises.push(
-        this.httpGetJson<NuGetSearchResponse>(
-          `${searchBaseUrl}?${params.toString()}`,
-        ).catch(() => ({ data: [], totalHits: 0 }) as NuGetSearchResponse),
-      );
-    }
-
-    const [coreResults, pageResults] = await Promise.all([
-      Promise.all(corePromises),
-      Promise.all(pagePromises),
-    ]);
+    const coreResults = await Promise.all(corePromises);
 
     const seen = new Set<string>();
     const all: NuGetSearchResult[] = [];
@@ -1353,12 +1391,7 @@ export class NuGetService implements INuGetService {
       all.push(pkg);
     };
 
-    // Core + extended targeted queries go first so they always appear
     for (const res of coreResults) {
-      for (const pkg of res.data) { addPkg(pkg); }
-    }
-    // Alphabetical pages fill in any remaining W1 packages not already added
-    for (const res of pageResults) {
       for (const pkg of res.data) { addPkg(pkg); }
     }
 

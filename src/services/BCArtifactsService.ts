@@ -45,7 +45,7 @@ const COUNTRY_LABELS: Record<string, string> = {
 };
 
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour - versions change rarely
-// Cache key includes version to auto-invalidate when backend changes
+// v1=CDN, v2=NuGet feed, v3=bumped when BC17 became the floor (BC14-16 never existed in NuGet)
 const CACHE_KEY = 'bcartifacts.catalog.v3';
 
 /**
