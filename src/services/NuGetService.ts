@@ -126,7 +126,8 @@ export class NuGetService implements INuGetService {
     }
 
     // Restore cached search results from previous session
-    const storedSearch = globalState.get<Record<string, { data: NuGetSearchResponse; timestamp: number }>>('nuget.searchCache');
+    globalState.update('nuget.searchCache', undefined); // evict old v1 key
+    const storedSearch = globalState.get<Record<string, { data: NuGetSearchResponse; timestamp: number }>>('nuget.searchCache.v2');
     if (storedSearch) {
       for (const [key, val] of Object.entries(storedSearch)) {
         if (Date.now() - val.timestamp < CACHE_TTL_MS) {
@@ -329,7 +330,7 @@ export class NuGetService implements INuGetService {
       .slice(0, 100);
     const obj: Record<string, { data: NuGetSearchResponse; timestamp: number }> = {};
     for (const [k, v] of entries) { obj[k] = v; }
-    this.persistentCache.update('nuget.searchCache', obj);
+    this.persistentCache.update('nuget.searchCache.v2', obj);
   }
 
   /**
@@ -696,33 +697,14 @@ export class NuGetService implements INuGetService {
         );
 
         // Filter by BC major version if specified.
-        // The search API's `versions` array is truncated to the last ~2 BC releases,
-        // so hasMatchingVersion returns false for older versions even when they exist.
-        // For packages that fail the quick check, fall back to the flat container API
-        // which always returns the complete published version history.
+        // The versions array in search results is complete; hasMatchingVersion is reliable.
         if (bcVersion && bcVersion !== 'latest') {
-          const fastMatched = data
+          data = data
             .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
             .map(pkg => {
               const match = this.bestVersionMatch(pkg, bcVersion);
               return match ? { ...pkg, version: match } : pkg;
             });
-
-          const needsFlatLookup = data.filter(pkg => !this.hasMatchingVersion(pkg, bcVersion));
-          const flatFallbacks = await Promise.allSettled(
-            needsFlatLookup.map(async pkg => {
-              const allVersions = await this.fetchVersionList(endpoints.packageBaseAddress, pkg.id);
-              const prefix = bcVersion + '.';
-              const match = allVersions.filter(v => v.startsWith(prefix)).pop();
-              return match ? { ...pkg, version: match } : null;
-            }),
-          );
-          const recovered = flatFallbacks
-            .filter((r): r is PromiseFulfilledResult<NuGetSearchResult> =>
-              r.status === 'fulfilled' && r.value !== null)
-            .map(r => r.value);
-
-          data = [...fastMatched, ...recovered];
         }
 
         // Sort: core packages first, then alphabetically
@@ -773,28 +755,14 @@ export class NuGetService implements INuGetService {
       }
 
       // Filter by BC major version if specified.
-      // Fall back to flat container for packages missing from the truncated `versions` array.
+      // The versions array in search results is complete; hasMatchingVersion is reliable.
       if (bcVersion && bcVersion !== 'latest') {
-        const fastMatched = data
+        data = data
           .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
           .map(pkg => {
             const match = this.bestVersionMatch(pkg, bcVersion);
             return match ? { ...pkg, version: match } : pkg;
           });
-        const needsFlatLookup = data.filter(pkg => !this.hasMatchingVersion(pkg, bcVersion));
-        const flatFallbacks = await Promise.allSettled(
-          needsFlatLookup.map(async pkg => {
-            const allVersions = await this.fetchVersionList(endpoints.packageBaseAddress, pkg.id);
-            const prefix = bcVersion + '.';
-            const match = allVersions.filter(v => v.startsWith(prefix)).pop();
-            return match ? { ...pkg, version: match } : null;
-          }),
-        );
-        const recovered = flatFallbacks
-          .filter((r): r is PromiseFulfilledResult<NuGetSearchResult> =>
-            r.status === 'fulfilled' && r.value !== null)
-          .map(r => r.value);
-        data = [...fastMatched, ...recovered];
       }
 
       // Sort: core packages first, then alphabetically
@@ -1320,8 +1288,30 @@ export class NuGetService implements INuGetService {
       'Microsoft.Platform', 'Microsoft.SystemApplication',
       'Microsoft.BusinessFoundation',
     ];
-    const coreQueries = coreNames.map(name => `${name}.symbols`);
-    const corePromises = coreQueries.map(q => {
+    // Extended W1 packages that appear beyond the first 200 alphabetical results.
+    // Each query is an exact package name so the API returns that W1 package first.
+    // Confirmed present on the MSSymbols feed with their BC version ranges:
+    //   AITestToolkit            BC25-28   BusinessCentralIntelligentCloud BC17-28
+    //   ContosoCoffeeDemoDataset BC20-28   EssentialBusinessHeadlines       BC17-28
+    //   Manufacturing            BC27-28   PowerBIReports                   BC25-26
+    //   ServiceDeclaration       BC21-28   ShopifyConnector                 BC20-28
+    //   SubscriptionBilling      BC26-28
+    const extendedW1Names = [
+      'Microsoft.AITestToolkit',
+      'Microsoft.BusinessCentralIntelligentCloud',
+      'Microsoft.ContosoCoffeeDemoDataset',
+      'Microsoft.EssentialBusinessHeadlines',
+      'Microsoft.Manufacturing',
+      'Microsoft.PowerBIReports',
+      'Microsoft.ServiceDeclaration',
+      'Microsoft.ShopifyConnector',
+      'Microsoft.SubscriptionBilling',
+    ];
+    const allTargetedQueries = [
+      ...coreNames.map(name => `${name}.symbols`),
+      ...extendedW1Names.map(name => `${name}.symbols`),
+    ];
+    const corePromises = allTargetedQueries.map(q => {
       const params = new URLSearchParams({
         q, skip: '0', take: '10',
         prerelease: prerelease.toString(), semVerLevel: '2.0.0',
@@ -1363,9 +1353,11 @@ export class NuGetService implements INuGetService {
       all.push(pkg);
     };
 
+    // Core + extended targeted queries go first so they always appear
     for (const res of coreResults) {
       for (const pkg of res.data) { addPkg(pkg); }
     }
+    // Alphabetical pages fill in any remaining W1 packages not already added
     for (const res of pageResults) {
       for (const pkg of res.data) { addPkg(pkg); }
     }
