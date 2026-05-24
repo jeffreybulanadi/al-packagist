@@ -7,6 +7,8 @@
 
 A VS Code extension for browsing, searching, and installing Business Central NuGet symbol packages. Resolves packages to the BC version declared in `app.json`, supports W1 and 40+ country localizations, and works with custom NuGet V3 feeds alongside the built-in Microsoft and AppSource feeds.
 
+![AL Packagist sidebar showing Microsoft Symbols tab with BC version and country filter](screenshots/sidebar-overview.png)
+
 ## Requirements
 
 - VS Code 1.85.0 or later
@@ -30,9 +32,13 @@ The sidebar has three tabs: **Microsoft Symbols**, **AppSource**, and any custom
 
 **Custom feeds** -- any NuGet V3 service index URL added in settings appears as its own tab.
 
+![Microsoft Symbols tab with version selector set to BC 25 and country set to W1](screenshots/sidebar-microsoft-symbols.png)
+
 ### Package detail
 
 Clicking any package opens a panel with the full version history sorted by publish date (yanked versions excluded), dependency tree, authors, description, and project and license links. Any version in the history can be installed directly from the panel.
+
+![Package detail panel showing version history and dependency tree](screenshots/package-detail.png)
 
 ### Restore All Packages
 
@@ -49,6 +55,8 @@ Every entry in `app.json`'s `dependencies` array gets an inline status label:
 | `Missing -- click to restore` | Not in `.alpackages` |
 
 The summary line above the array shows installed and missing counts. Clicking it runs Restore All Packages.
+
+![app.json with CodeLens labels showing Installed, Outdated, and Missing status per dependency](screenshots/codelens-appjson.png)
 
 ### Sidebar actions
 
