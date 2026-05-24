@@ -26,7 +26,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Initialize services
   const nugetService = new NuGetService();
-  nugetService.initPersistentCache(context.globalState);
+  nugetService.initPersistentCache(context.globalState, context.globalStorageUri);
   alProjectService = new ALProjectService();
   const installService = new PackageInstallService(nugetService, alProjectService);
   installService.initPersistentCache(context.globalState);

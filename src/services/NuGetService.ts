@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import * as https from 'https';
 import * as http from 'http';
 import * as zlib from 'zlib';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   NuGetServiceIndex,
   NuGetSearchResponse,
@@ -153,6 +155,8 @@ export class NuGetService implements INuGetService {
   private searchCache = new Map<string, { data: NuGetSearchResponse; timestamp: number }>();
   private registrationCache = new Map<string, { data: NuGetRegistrationIndex; timestamp: number }>();
   private persistentCache?: vscode.Memento;
+  private diskCachePath?: string;
+  private persistTimer?: NodeJS.Timeout;
   /** Flat-container version list cache: packageId → all published versions. */
   private versionListCache = new Map<string, { versions: string[]; timestamp: number }>();
   /** In-memory W1 package catalog; null until populated from cache or discovery. */
@@ -170,8 +174,13 @@ export class NuGetService implements INuGetService {
    * Initialize persistent caching + background pre-warming.
    * Call once during extension activation with VS Code globalState.
    */
-  initPersistentCache(globalState: vscode.Memento): void {
+  initPersistentCache(globalState: vscode.Memento, globalStorageUri?: vscode.Uri): void {
     this.persistentCache = globalState;
+
+    // Evict old globalState search cache keys — these could be up to 82 MB
+    globalState.update('nuget.searchCache', undefined);    // evict old v1 key
+    globalState.update('nuget.searchCache.v2', undefined); // evict old v2 key
+    globalState.update('nuget.searchCache.v3', undefined); // evict old v3 key (moved to disk)
 
     // Restore cached endpoints from previous session
     const stored = globalState.get<Record<string, CachedEndpoints>>('nuget.endpoints');
@@ -193,15 +202,14 @@ export class NuGetService implements INuGetService {
       }
     }
 
-    // Restore cached search results from previous session
-    globalState.update('nuget.searchCache', undefined);    // evict old v1 key
-    globalState.update('nuget.searchCache.v2', undefined); // evict old v2 key
-    const storedSearch = globalState.get<Record<string, { data: NuGetSearchResponse; timestamp: number }>>('nuget.searchCache.v3');
-    if (storedSearch) {
-      for (const [key, val] of Object.entries(storedSearch)) {
-        if (Date.now() - val.timestamp < CACHE_TTL_MS) {
-          this.searchCache.set(key, val);
-        }
+    // Set up disk cache for search results (replaces globalState search cache)
+    if (globalStorageUri) {
+      try {
+        fs.mkdirSync(globalStorageUri.fsPath, { recursive: true });
+        this.diskCachePath = path.join(globalStorageUri.fsPath, 'search-cache.json');
+        this.loadDiskCache();
+      } catch (err) {
+        log(`[cache] Failed to setup disk cache: ${err}`);
       }
     }
 
@@ -214,6 +222,26 @@ export class NuGetService implements INuGetService {
 
     // Pre-warm: discover endpoints for all default feeds in background
     this.warmupPromise = this.prewarm();
+  }
+
+  private loadDiskCache(): void {
+    if (!this.diskCachePath) { return; }
+    try {
+      if (!fs.existsSync(this.diskCachePath)) { return; }
+      const raw = fs.readFileSync(this.diskCachePath, 'utf8');
+      const parsed = JSON.parse(raw) as { entries?: Record<string, { data: NuGetSearchResponse; timestamp: number }> };
+      if (!parsed?.entries) { return; }
+      let restored = 0;
+      for (const [key, val] of Object.entries(parsed.entries)) {
+        if (Date.now() - val.timestamp < CACHE_TTL_MS) {
+          this.searchCache.set(key, val);
+          restored++;
+        }
+      }
+      if (restored > 0) { log(`[cache] Restored ${restored} search entries from disk`); }
+    } catch (err) {
+      log(`[cache] Disk cache read error: ${err}`);
+    }
   }
 
   /** Background pre-warm: pre-fetch default browse + popular countries for instant loading */
@@ -400,16 +428,30 @@ export class NuGetService implements INuGetService {
     this.persistentCache.update('nuget.registrations', obj);
   }
 
-  /** Persist search cache to VS Code globalState for cross-session instant loading */
+  /** Debounced write — coalesces rapid back-to-back calls into a single disk write after 3 s. */
   private persistSearchCache(): void {
-    if (!this.persistentCache) { return; }
-    // Only persist the 100 most recent entries to keep globalState lean
+    if (this.persistTimer) { clearTimeout(this.persistTimer); }
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = undefined;
+      this.flushSearchCacheToDisk();
+    }, 3_000);
+  }
+
+  private flushSearchCacheToDisk(): void {
+    if (!this.diskCachePath) { return; }
     const entries = [...this.searchCache.entries()]
       .sort((a, b) => b[1].timestamp - a[1].timestamp)
-      .slice(0, 100);
+      .slice(0, 60);
     const obj: Record<string, { data: NuGetSearchResponse; timestamp: number }> = {};
-    for (const [k, v] of entries) { obj[k] = v; }
-    this.persistentCache.update('nuget.searchCache.v3', obj);
+    for (const [k, v] of entries) {
+      // Strip versions[] before writing: ~90KB/package × 41 packages would be 82 MB.
+      // In-memory cache retains full versions for fast-path filtering within this session.
+      const stripped = v.data.data.map(p => ({ ...p, versions: [] as typeof p.versions }));
+      obj[k] = { data: { totalHits: v.data.totalHits, data: stripped }, timestamp: v.timestamp };
+    }
+    fs.writeFile(this.diskCachePath!, JSON.stringify({ entries: obj }), 'utf8', err => {
+      if (err) { log(`[cache] Disk cache write error: ${err}`); }
+    });
   }
 
   /**
@@ -777,20 +819,26 @@ export class NuGetService implements INuGetService {
           const latestKey = `browse|${feed.id}|${prerelease}|${country ?? ''}|`;
           const latestCached = this.searchCache.get(latestKey);
           if (latestCached && Date.now() - latestCached.timestamp < CACHE_TTL_MS) {
-            let filtered = latestCached.data.data
-              .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
-              .map(pkg => {
-                const match = this.bestVersionMatch(pkg, bcVersion);
-                return match ? { ...pkg, version: match } : pkg;
+            // Only use the fast path when versions arrays are populated (in-memory, from network).
+            // Disk-restored cache has versions stripped; falling through to fetchTargetedPackages
+            // gets fresh data with complete version lists, making hasMatchingVersion reliable.
+            const hasVersionData = latestCached.data.data.some(p => p.versions && p.versions.length > 0);
+            if (hasVersionData) {
+              let filtered = latestCached.data.data
+                .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
+                .map(pkg => {
+                  const match = this.bestVersionMatch(pkg, bcVersion);
+                  return match ? { ...pkg, version: match } : pkg;
+                });
+              filtered = this.sortCoreFirst(filtered);
+              this.searchCache.set(browseCacheKey, {
+                data: { totalHits: filtered.length, data: filtered },
+                timestamp: Date.now(),
               });
-            filtered = this.sortCoreFirst(filtered);
-            this.searchCache.set(browseCacheKey, {
-              data: { totalHits: filtered.length, data: filtered },
-              timestamp: Date.now(),
-            });
-            this.persistSearchCache();
-            log(`[searchPackages] BC${bcVersion} derived from Latest cache: ${filtered.length} pkgs`);
-            return { totalHits: filtered.length, data: filtered.slice(skip, skip + take) };
+              this.persistSearchCache();
+              log(`[searchPackages] BC${bcVersion} derived from Latest cache: ${filtered.length} pkgs`);
+              return { totalHits: filtered.length, data: filtered.slice(skip, skip + take) };
+            }
           }
         }
 
@@ -1187,9 +1235,16 @@ export class NuGetService implements INuGetService {
       this.persistentCache.update('nuget.registrations', undefined);
       this.persistentCache.update(W1_CATALOG_KEY, undefined);
     }
+    if (this.diskCachePath) {
+      try { fs.unlinkSync(this.diskCachePath); } catch { /* file may not exist */ }
+    }
   }
 
   dispose(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.flushSearchCacheToDisk();  // flush any pending writes before shutdown
+    }
     keepAliveAgent.destroy();
   }
 
