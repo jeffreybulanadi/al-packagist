@@ -369,30 +369,26 @@ export class NuGetService implements INuGetService {
       return hardcoded;
     }
 
-    try {
-      const index = await this.httpGetJson<NuGetServiceIndex>(url);
+    const index = await this.httpGetJson<NuGetServiceIndex>(url);
 
-      const findResource = (typePrefix: string): string => {
-        const resource = index.resources.find(r => r['@type'].startsWith(typePrefix));
-        if (!resource) {
-          throw new Error(`NuGet resource '${typePrefix}' not found in service index`);
-        }
-        return resource['@id'];
-      };
+    const findResource = (typePrefix: string): string => {
+      const resource = index.resources.find(r => r['@type'].startsWith(typePrefix));
+      if (!resource) {
+        throw new Error(`NuGet resource '${typePrefix}' not found in service index`);
+      }
+      return resource['@id'];
+    };
 
-      const endpoints: CachedEndpoints = {
-        searchQueryService: findResource('SearchQueryService'),
-        registrationsBaseUrl: findResource('RegistrationsBaseUrl'),
-        packageBaseAddress: findResource('PackageBaseAddress'),
-        timestamp: Date.now(),
-      };
+    const endpoints: CachedEndpoints = {
+      searchQueryService: findResource('SearchQueryService'),
+      registrationsBaseUrl: findResource('RegistrationsBaseUrl'),
+      packageBaseAddress: findResource('PackageBaseAddress'),
+      timestamp: Date.now(),
+    };
 
-      this.endpointCache.set(url, endpoints);
-      this.persistEndpoints();
-      return endpoints;
-    } catch (err) {
-      throw err;
-    }
+    this.endpointCache.set(url, endpoints);
+    this.persistEndpoints();
+    return endpoints;
   }
 
   /** Hardcoded endpoints for known BC feeds - eliminates service index HTTP call */
@@ -1326,6 +1322,7 @@ export class NuGetService implements INuGetService {
         let skip = 0;
         const take = 50;
 
+        // eslint-disable-next-line no-constant-condition
         while (true) {
           const params = new URLSearchParams({
             q: `Microsoft.${letter}`,
@@ -1792,7 +1789,7 @@ export class NuGetService implements INuGetService {
         if (res.statusCode === 200) {
           const pieces: Buffer[] = [];
           let idleTimerFull = setTimeout(onIdleFull, DOWNLOAD_IDLE_TIMEOUT_MS);
-          function onIdleFull() { request.destroy(); reject(new Error(`Download stalled for ${url}`)); }
+          const onIdleFull = () => { request.destroy(); reject(new Error(`Download stalled for ${url}`)); };
           res.on('data', c => { pieces.push(c); clearTimeout(idleTimerFull); idleTimerFull = setTimeout(onIdleFull, DOWNLOAD_IDLE_TIMEOUT_MS); });
           res.on('end', () => { clearTimeout(idleTimerFull); resolve(Buffer.concat(pieces)); });
           res.on('error', (e) => { clearTimeout(idleTimerFull); reject(e); });
