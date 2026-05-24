@@ -9,6 +9,46 @@ A VS Code extension for browsing, searching, and installing Business Central NuG
 
 ![AL Packagist sidebar showing Microsoft Symbols tab with BC version and country filter](screenshots/overview.jpg)
 
+## What it does
+
+### Browse every BC symbol package without leaving VS Code
+
+The sidebar gives you live access to Microsoft's symbol feed and the AppSource feed in one place. Switch between Microsoft and AppSource tabs, filter by BC version and country, and search by name -- all while keeping your editor in focus.
+
+![Version selector dropdown listing BC 17 through BC 28](screenshots/version-selections.jpg)
+
+The version selector is populated live from the feed -- no hardcoded list. New BC waves appear automatically the day Microsoft publishes them. Same for country localizations: the country dropdown reflects what is actually on the feed.
+
+![Country selector dropdown showing localization options](screenshots/country-selections.jpg)
+
+### AppSource packages, not just Microsoft symbols
+
+The AppSource tab lets you search by publisher name, extension name, or both. Publisher names are normalized so `Professional Advantage` and `professionaladvantage` return the same results.
+
+![AppSource tab with publisher search showing package list and detail panel](screenshots/appsource-symbols-s1.jpg)
+
+### Set up a new project in one click
+
+**Setup Project** reads your `app.json` dependencies, resolves each one to the correct BC version and country, and downloads everything in parallel. For a standard BC project this takes seconds.
+
+![Setup Project button highlighted in the AL Packagist toolbar](screenshots/setup-project.jpg)
+
+### Install core symbols without hunting for package names
+
+**Install All Core** fetches Application, Base Application, System Application, Business Foundation, Platform, and System at the BC version your `app.json` declares. No searching required.
+
+![Package detail panel with version history and Install button](screenshots/install-symbols.jpg)
+
+### Inline dependency status in app.json
+
+Every entry in `app.json`'s `dependencies` array gets an inline CodeLens label showing whether the package is installed, outdated, or missing. The summary line at the top of the array shows the full count and doubles as the restore trigger.
+
+![app.json with CodeLens showing 0/1 dependencies installed and a Missing status](screenshots/app-json-click-to-restore.jpg)
+
+Clicking the summary line resolves and downloads everything missing in one pass.
+
+![app.json after restore showing 1/1 installed and the Restored 6/6 packages notification](screenshots/app-json-restored.jpg)
+
 ## Requirements
 
 - VS Code 1.85.0 or later
