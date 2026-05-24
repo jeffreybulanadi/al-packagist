@@ -206,7 +206,7 @@ export class NuGetService implements INuGetService {
     if (globalStorageUri) {
       try {
         fs.mkdirSync(globalStorageUri.fsPath, { recursive: true });
-        this.diskCachePath = path.join(globalStorageUri.fsPath, 'search-cache.json');
+        this.diskCachePath = path.join(globalStorageUri.fsPath, 'search-cache.v2.json');
         this.loadDiskCache();
       } catch (err) {
         log(`[cache] Failed to setup disk cache: ${err}`);

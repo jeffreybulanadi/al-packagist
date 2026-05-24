@@ -288,6 +288,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
     const { cached, fresh } = swr;
 
+    // Declared here (outer scope) so the searchCoreOnly .then() closure and the
+    // await-fresh block below can both read/write it without a ReferenceError.
+    let fullResultsPosted = false;
+
     if (cached) {
       if (gen !== this.searchGeneration) { log(`[handleSearch] gen=${gen} stale, skipping`); return; }
       const packages = applyPublisherFilter(mapResponse(cached, payload.country));
@@ -303,7 +307,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       // Progressive rendering: show core packages quickly (~1.5s) while full list loads.
       // Guard: if the full results arrive faster (e.g. from disk cache) we must NOT let
       // the slower searchCoreOnly callback overwrite the already-complete list.
-      let fullResultsPosted = false;
       if (!effectiveQuery && payload.country && payload.country !== 'all') {
         this.nugetService.setActiveFeed(this.currentFeedId);
         this.nugetService.searchCoreOnly(payload.country, payload.bcVersion, prerelease).then(quickResult => {
@@ -333,7 +336,6 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
         const packages = applyPublisherFilter(mapResponse(freshResponse, payload.country));
         // Mark full results as posted BEFORE sending — the searchCoreOnly .then() may still
         // be running and must not overwrite with its shorter partial list.
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         fullResultsPosted = true;
         this.view?.webview.postMessage({
           type: 'searchResults',
