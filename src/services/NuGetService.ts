@@ -206,7 +206,7 @@ export class NuGetService implements INuGetService {
     if (globalStorageUri) {
       try {
         fs.mkdirSync(globalStorageUri.fsPath, { recursive: true });
-        this.diskCachePath = path.join(globalStorageUri.fsPath, 'search-cache.v2.json');
+        this.diskCachePath = path.join(globalStorageUri.fsPath, 'search-cache.v3.json');
         this.loadDiskCache();
       } catch (err) {
         log(`[cache] Failed to setup disk cache: ${err}`);
@@ -1207,6 +1207,15 @@ export class NuGetService implements INuGetService {
       const aCoreIdx = this.coreIndex(a.id);
       const bCoreIdx = this.coreIndex(b.id);
       if (aCoreIdx !== bCoreIdx) { return aCoreIdx - bCoreIdx; }
+      // Within non-core: newer BC major versions first (BC28 before BC27 before BC26),
+      // then alphabetical. This prevents older stale packages from being buried mid-list.
+      if (aCoreIdx === 1) {
+        const aMajor = parseInt(a.version.split('.')[0], 10);
+        const bMajor = parseInt(b.version.split('.')[0], 10);
+        if (!isNaN(aMajor) && !isNaN(bMajor) && aMajor !== bMajor) {
+          return bMajor - aMajor; // higher major first
+        }
+      }
       return a.id.localeCompare(b.id);
     });
   }
