@@ -87,6 +87,8 @@ export class NuGetService implements INuGetService {
   private searchCache = new Map<string, { data: NuGetSearchResponse; timestamp: number }>();
   private registrationCache = new Map<string, { data: NuGetRegistrationIndex; timestamp: number }>();
   private persistentCache?: vscode.Memento;
+  /** Flat-container version list cache: packageId → all published versions. */
+  private versionListCache = new Map<string, { versions: string[]; timestamp: number }>();
 
   /** Pre-warm promise - resolves when background endpoint discovery completes */
   private warmupPromise?: Promise<void>;
@@ -481,20 +483,33 @@ export class NuGetService implements INuGetService {
     packageId: string,
     bcVersion?: string,
   ): Promise<string | undefined> {
-    try {
-      const url = `${packageBaseAddress}${packageId.toLowerCase()}/index.json`;
-      const data = await this.httpGetJson<{ versions: string[] }>(url);
-      if (!data.versions || data.versions.length === 0) { return undefined; }
+    const versions = await this.fetchVersionList(packageBaseAddress, packageId);
+    if (versions.length === 0) { return undefined; }
+    if (bcVersion && bcVersion !== 'latest') {
+      const prefix = bcVersion + '.';
+      const matching = versions.filter(v => v.startsWith(prefix));
+      return matching.length > 0 ? matching[matching.length - 1] : undefined;
+    }
+    return versions[versions.length - 1];
+  }
 
-      if (bcVersion && bcVersion !== 'latest') {
-        const prefix = bcVersion + '.';
-        const matching = data.versions.filter(v => v.startsWith(prefix));
-        return matching.length > 0 ? matching[matching.length - 1] : undefined;
-      }
-      return data.versions[data.versions.length - 1];
+  /**
+   * Fetch the complete published version list for a package from the flat container.
+   * Results are cached in-memory for the duration of the session (versions are immutable once published).
+   */
+  private async fetchVersionList(packageBaseAddress: string, packageId: string): Promise<string[]> {
+    const key = packageId.toLowerCase();
+    const entry = this.versionListCache.get(key);
+    if (entry && Date.now() - entry.timestamp < CACHE_TTL_MS) { return entry.versions; }
+    try {
+      const url = `${packageBaseAddress}${key}/index.json`;
+      const data = await this.httpGetJson<{ versions: string[] }>(url);
+      const versions = data.versions ?? [];
+      this.versionListCache.set(key, { versions, timestamp: Date.now() });
+      return versions;
     } catch (err) {
-      log(`Flat container fallback failed for ${packageId}: ${err instanceof Error ? err.message : String(err)}`);
-      return undefined;
+      log(`fetchVersionList failed for ${packageId}: ${err instanceof Error ? err.message : String(err)}`);
+      return [];
     }
   }
 
@@ -680,14 +695,34 @@ export class NuGetService implements INuGetService {
           endpoints.searchQueryService, prerelease, isW1 ? undefined : countryUpper,
         );
 
-        // Filter by BC major version if specified
+        // Filter by BC major version if specified.
+        // The search API's `versions` array is truncated to the last ~2 BC releases,
+        // so hasMatchingVersion returns false for older versions even when they exist.
+        // For packages that fail the quick check, fall back to the flat container API
+        // which always returns the complete published version history.
         if (bcVersion && bcVersion !== 'latest') {
-          data = data
+          const fastMatched = data
             .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
             .map(pkg => {
               const match = this.bestVersionMatch(pkg, bcVersion);
               return match ? { ...pkg, version: match } : pkg;
             });
+
+          const needsFlatLookup = data.filter(pkg => !this.hasMatchingVersion(pkg, bcVersion));
+          const flatFallbacks = await Promise.allSettled(
+            needsFlatLookup.map(async pkg => {
+              const allVersions = await this.fetchVersionList(endpoints.packageBaseAddress, pkg.id);
+              const prefix = bcVersion + '.';
+              const match = allVersions.filter(v => v.startsWith(prefix)).pop();
+              return match ? { ...pkg, version: match } : null;
+            }),
+          );
+          const recovered = flatFallbacks
+            .filter((r): r is PromiseFulfilledResult<NuGetSearchResult> =>
+              r.status === 'fulfilled' && r.value !== null)
+            .map(r => r.value);
+
+          data = [...fastMatched, ...recovered];
         }
 
         // Sort: core packages first, then alphabetically
@@ -737,14 +772,29 @@ export class NuGetService implements INuGetService {
         data = raw.data;
       }
 
-      // Filter by BC major version if specified
+      // Filter by BC major version if specified.
+      // Fall back to flat container for packages missing from the truncated `versions` array.
       if (bcVersion && bcVersion !== 'latest') {
-        data = data
+        const fastMatched = data
           .filter(pkg => this.hasMatchingVersion(pkg, bcVersion))
           .map(pkg => {
             const match = this.bestVersionMatch(pkg, bcVersion);
             return match ? { ...pkg, version: match } : pkg;
           });
+        const needsFlatLookup = data.filter(pkg => !this.hasMatchingVersion(pkg, bcVersion));
+        const flatFallbacks = await Promise.allSettled(
+          needsFlatLookup.map(async pkg => {
+            const allVersions = await this.fetchVersionList(endpoints.packageBaseAddress, pkg.id);
+            const prefix = bcVersion + '.';
+            const match = allVersions.filter(v => v.startsWith(prefix)).pop();
+            return match ? { ...pkg, version: match } : null;
+          }),
+        );
+        const recovered = flatFallbacks
+          .filter((r): r is PromiseFulfilledResult<NuGetSearchResult> =>
+            r.status === 'fulfilled' && r.value !== null)
+          .map(r => r.value);
+        data = [...fastMatched, ...recovered];
       }
 
       // Sort: core packages first, then alphabetically
