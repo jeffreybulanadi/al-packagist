@@ -161,6 +161,8 @@ export class NuGetService implements INuGetService {
   private versionListCache = new Map<string, { versions: string[]; timestamp: number }>();
   /** In-memory W1 package catalog; null until populated from cache or discovery. */
   private w1CatalogNames: string[] | null = null;
+  /** Deduplicates simultaneous fetchTargetedPackages calls with identical params. */
+  private pendingFetches = new Map<string, Promise<NuGetSearchResult[]>>();
 
   /** Pre-warm promise - resolves when background endpoint discovery completes */
   private warmupPromise?: Promise<void>;
@@ -1509,8 +1511,25 @@ export class NuGetService implements INuGetService {
   /**
    * Fetch all symbol packages for a specific country (or W1) using parallel pagination.
    * Fires multiple page requests in parallel, filters by country, and accumulates results.
+   *
+   * Simultaneous calls with identical parameters share a single in-flight Promise so the
+   * prewarm and the sidebar's first browse never fire duplicate sets of queries.
    */
-  private async fetchTargetedPackages(
+  private fetchTargetedPackages(
+    searchBaseUrl: string,
+    prerelease: boolean,
+    countryCode?: string,
+  ): Promise<NuGetSearchResult[]> {
+    const key = `${searchBaseUrl}|${prerelease}|${countryCode ?? ''}`;
+    const existing = this.pendingFetches.get(key);
+    if (existing) { return existing; }
+    const promise = this.doFetchTargetedPackages(searchBaseUrl, prerelease, countryCode)
+      .finally(() => this.pendingFetches.delete(key));
+    this.pendingFetches.set(key, promise);
+    return promise;
+  }
+
+  private async doFetchTargetedPackages(
     searchBaseUrl: string,
     prerelease: boolean,
     countryCode?: string,
