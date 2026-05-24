@@ -66,7 +66,7 @@ All notable changes to AL Packagist are documented here.
 - The sidebar shows loading indicators while results are being fetched.
 - Switching away from the sidebar and back no longer triggers a full reload.
 
-## [0.1.10] - 2025-01-15
+## [0.1.10] - 2026-04-06
 
 ### Added
 - Auto-check for updates runs silently in the background on extension startup
@@ -82,7 +82,7 @@ All notable changes to AL Packagist are documented here.
 - Sidebar webview is retained when hidden, avoiding a full re-render on each reveal
 - Package count no longer shows the confusing "X of Y" mismatch message
 
-## [0.1.9] - 2024-12-20
+## [0.1.9] - 2026-03-20
 
 ### Added
 - Check for Updates command: compares installed packages against the feed and shows available upgrades
@@ -91,14 +91,14 @@ All notable changes to AL Packagist are documented here.
 ### Corrected
 - Feed tab switching now clears stale results immediately
 
-## [0.1.8] - 2024-12-05
+## [0.1.8] - 2026-03-18
 
 ### Changed
 - UI polish: border radius, description snippets, improved empty states
 - Action buttons aligned to the right of the filter row
 - Setup Project and Install Core Symbols placed on a compact single row
 
-## [0.1.0] - 2024-11-01
+## [0.1.0] - 2026-03-18
 
 ### Added
 - Visual package browser sidebar with Microsoft Symbols and AppSource feed tabs
