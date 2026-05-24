@@ -84,9 +84,8 @@ export class AppJsonCodeLensProvider implements vscode.CodeLensProvider {
         }));
       } else {
         lenses.push(new vscode.CodeLens(range, {
-          title: '$(circle-slash) Missing - Click to restore',
-          command: 'alPackagist.restorePackages',
-          tooltip: 'Restore all missing packages',
+          title: '$(circle-slash) Missing',
+          command: '',
         }));
       }
     }
