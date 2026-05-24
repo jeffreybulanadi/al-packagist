@@ -1024,6 +1024,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       opacity: 0.7;
     }
 
+    @keyframes results-fade-in {
+      from { opacity: 0.4; transform: translateY(2px); }
+      to   { opacity: 1;   transform: translateY(0); }
+    }
+    .results-refreshed { animation: results-fade-in 0.25s ease-out; }
+
     .pkg-list { padding: 0; outline: none; }
 
     .pkg-card {

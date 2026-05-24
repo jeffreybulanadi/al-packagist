@@ -400,6 +400,12 @@ function onResults(p: { packages: PackageSummary[]; totalHits: number }): void {
   packages = currentSkip === 0 ? p.packages : [...packages, ...p.packages];
   totalHits = p.totalHits;
   render(appendFrom);
+  // Pulse the list briefly on a fresh browse so it's visually clear results changed
+  if (appendFrom === 0) {
+    listEl.classList.remove('results-refreshed');
+    void listEl.offsetWidth; // force reflow to restart animation
+    listEl.classList.add('results-refreshed');
+  }
   hide(errorEl);
   const feedId = getActiveFeedId();
   const isMs = feedId === 'ms-symbols';
@@ -766,9 +772,13 @@ function render(appendFrom: number = 0): void {
 
   // Update count label and load-more sentinel
   if (packages.length > 0) {
+    const feedId = getActiveFeedId();
+    const filterTag = feedId !== 'appsource-symbols'
+      ? ` · ${bcVersionSelect.value === 'latest' ? 'Latest' : `BC ${bcVersionSelect.value}`} · ${countrySelect.value === 'all' ? 'All' : countrySelect.value.toUpperCase()}`
+      : '';
     countEl.textContent = packages.length < totalHits
-      ? `Showing ${packages.length} of ${totalHits}`
-      : `${packages.length} packages`;
+      ? `Showing ${packages.length} of ${totalHits}${filterTag}`
+      : `${packages.length} packages${filterTag}`;
     show(countEl);
   } else {
     hide(countEl);
