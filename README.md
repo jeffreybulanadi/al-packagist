@@ -109,6 +109,7 @@ Add private registries or Azure DevOps artifact feeds in settings. Each feed app
 
 | Setting | Default | Description |
 |---|---|---|
+| `alPackagist.showReleaseNotesOnUpdate` | `true` | Automatically show release notes after an update |
 | `alPackagist.defaultCountry` | `w1` | Default country/region filter when no project-specific country is detected |
 | `alPackagist.packagesFolder` | `.alpackages` | Output folder for downloaded packages, relative to workspace root |
 | `alPackagist.includePrerelease` | `false` | Include prerelease versions in search results |
@@ -119,6 +120,7 @@ Add private registries or Azure DevOps artifact feeds in settings. Each feed app
 
 | Command | What it does |
 |---|---|
+| `AL Packagist: Show Release Notes` | Opens the release notes panel for the current version |
 | `AL Packagist: Restore All Packages` | Resolves and installs all missing packages for the current project |
 | `AL Packagist: Check for Updates` | Checks installed packages for newer versions |
 | `AL Packagist: Refresh Packages` | Clears the search cache and reloads the current feed |

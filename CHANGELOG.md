@@ -2,7 +2,33 @@
 
 All notable changes to AL Packagist are documented here.
 
-## [1.0.0] - 2026-05
+## [1.1.0] - 2026-05-24
+
+### Highlights
+
+- **Version switching now works reliably.** Switching from Latest to any specific BC version (BC21, BC24, etc.) shows the full package list every time. Previously it could revert to 4-5 core packages after a brief flash of the full list.
+- **No more duplicate packages in Latest.** The Latest view shows each Microsoft package exactly once at its highest version. BC28 packages appear before BC27 or BC26 packages so the most current symbols are always at the top.
+- **Memory-friendly cache.** The search cache moved from VS Code's internal state storage (where it could reach 82 MB) to a small dedicated file on disk. This removes a source of instability on some machines and makes the cache reliable across sessions.
+- **Release notes panel.** Opens automatically the first time VS Code starts after a new version is installed. Reopen any time via AL Packagist: Show Release Notes in the Command Palette. Set `alPackagist.showReleaseNotesOnUpdate` to `false` to disable automatic opening.
+
+### Fixed
+
+- Switching from Latest to a specific BC version showed only 4-5 core packages instead of the full list.
+- The Latest feed occasionally showed two entries for the same Microsoft package when Microsoft re-published it under a new identifier for BC28.
+- A JavaScript error caused "Failed to load packages: fullResultsPosted is not defined" when switching to the AT localisation (and possibly others) after the sidebar had previously loaded results.
+
+### Improved
+
+- Packages at newer BC releases appear before older ones within the non-core group. BC28 packages come before BC27 or BC26 so the most current symbols are always easy to find.
+- Scrolling through long package lists is smoother. Cards pre-load before the scroll position reaches the bottom, removing visible gaps during fast scrolling.
+- Country and region lists are discovered live from the feed. New localisations added by Microsoft appear in the selector without waiting for an extension update.
+- First-run load no longer fires duplicate sets of network requests. The prewarm and the sidebar's initial browse now share a single in-flight request when both start at the same time.
+
+### Changed
+
+- Search cache is stored in `%APPDATA%\Code\User\globalStorage\jeffreybulanadi.al-packagist\search-cache.v3.json` instead of VS Code's globalState.
+
+## [1.0.0] - 2026-05-01
 
 ### AppSource search
 
@@ -40,7 +66,7 @@ All notable changes to AL Packagist are documented here.
 - The sidebar shows loading indicators while results are being fetched.
 - Switching away from the sidebar and back no longer triggers a full reload.
 
-## [0.1.10] - 2025-01
+## [0.1.10] - 2025-01-15
 
 ### Added
 - Auto-check for updates runs silently in the background on extension startup
@@ -56,7 +82,7 @@ All notable changes to AL Packagist are documented here.
 - Sidebar webview is retained when hidden, avoiding a full re-render on each reveal
 - Package count no longer shows the confusing "X of Y" mismatch message
 
-## [0.1.9] - 2024-12
+## [0.1.9] - 2024-12-20
 
 ### Added
 - Check for Updates command: compares installed packages against the feed and shows available upgrades
@@ -65,14 +91,14 @@ All notable changes to AL Packagist are documented here.
 ### Corrected
 - Feed tab switching now clears stale results immediately
 
-## [0.1.8] - 2024-12
+## [0.1.8] - 2024-12-05
 
 ### Changed
 - UI polish: border radius, description snippets, improved empty states
 - Action buttons aligned to the right of the filter row
 - Setup Project and Install Core Symbols placed on a compact single row
 
-## [0.1.0] - 2024-11
+## [0.1.0] - 2024-11-01
 
 ### Added
 - Visual package browser sidebar with Microsoft Symbols and AppSource feed tabs

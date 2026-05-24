@@ -9,6 +9,7 @@ import { SidebarProvider } from './providers/SidebarProvider';
 import { InstalledPackagesProvider } from './providers/InstalledPackagesProvider';
 import { StatusBarProvider } from './providers/StatusBarProvider';
 import { AppJsonCodeLensProvider } from './providers/AppJsonCodeLensProvider';
+import { ReleaseNotesPanel } from './providers/ReleaseNotesPanel';
 
 let alProjectService: ALProjectService;
 let outputChannel: vscode.OutputChannel;
@@ -174,9 +175,17 @@ export function activate(context: vscode.ExtensionContext): void {
       const updates = await updateService.forceCheck(context.globalState);
       sidebarProvider.notifyUpdates(updates);
     }),
+
+    vscode.commands.registerCommand('alPackagist.showReleaseNotes', () => {
+      ReleaseNotesPanel.init(context);
+      ReleaseNotesPanel.show();
+    }),
   );
 
   log('Activated successfully.');
+
+  // Show release notes automatically on first launch after an update.
+  ReleaseNotesPanel.showIfUpdated(context);
 }
 
 // Auto-Restore Check on Startup
