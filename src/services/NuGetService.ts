@@ -1594,8 +1594,22 @@ export class NuGetService implements INuGetService {
       for (const pkg of res.data) { addPkg(pkg); }
     }
 
-    log(`[fetchTargetedPackages] W1 done in ${Date.now() - t0}ms, kept=${all.length}, skipped=${skippedCountry}`);
-    return all;
+    // Deduplicate by package base name (strip GUID suffix).
+    // Microsoft sometimes re-publishes a package under a new GUID for a new BC generation
+    // (e.g. BC17-27 under one GUID, BC28+ under another). Both pass the W1 filter and
+    // both appear in the raw results. Keep only the entry with the highest version.
+    const baseMap = new Map<string, NuGetSearchResult>();
+    for (const pkg of all) {
+      const base = this.extractPackageBaseName(pkg.id).toLowerCase();
+      const existing = baseMap.get(base);
+      if (!existing || compareVersions(pkg.version, existing.version) > 0) {
+        baseMap.set(base, pkg);
+      }
+    }
+    const deduped = [...baseMap.values()];
+
+    log(`[fetchTargetedPackages] W1 done in ${Date.now() - t0}ms, kept=${deduped.length} (deduped from ${all.length}), skipped=${skippedCountry}`);
+    return deduped;
   }
 
   // HTTP Client

@@ -300,11 +300,14 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       log(`[handleSearch] gen=${gen} NO cache hit, showing spinner at +${Date.now() - t0}ms`);
       this.view?.webview.postMessage({ type: 'loading', payload: { isLoading: true } });
 
-      // Progressive rendering: show core packages quickly (~1.5s) while full list loads
+      // Progressive rendering: show core packages quickly (~1.5s) while full list loads.
+      // Guard: if the full results arrive faster (e.g. from disk cache) we must NOT let
+      // the slower searchCoreOnly callback overwrite the already-complete list.
+      let fullResultsPosted = false;
       if (!effectiveQuery && payload.country && payload.country !== 'all') {
         this.nugetService.setActiveFeed(this.currentFeedId);
         this.nugetService.searchCoreOnly(payload.country, payload.bcVersion, prerelease).then(quickResult => {
-          if (gen !== this.searchGeneration || quickResult.data.length === 0) { return; }
+          if (gen !== this.searchGeneration || quickResult.data.length === 0 || fullResultsPosted) { return; }
           const packages = applyPublisherFilter(mapResponse(quickResult, payload.country));
           this.view?.webview.postMessage({
             type: 'searchResults',
@@ -328,6 +331,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
         || freshResponse.data[freshResponse.data.length - 1]?.id !== cached.data[cached.data.length - 1]?.id;
       if (dataChanged) {
         const packages = applyPublisherFilter(mapResponse(freshResponse, payload.country));
+        // Mark full results as posted BEFORE sending — the searchCoreOnly .then() may still
+        // be running and must not overwrite with its shorter partial list.
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        fullResultsPosted = true;
         this.view?.webview.postMessage({
           type: 'searchResults',
           payload: { packages, totalHits: freshResponse.totalHits, query: effectiveQuery },
