@@ -176,7 +176,7 @@ function init(): void {
       currentSkip += PAGE_SIZE;
       fetchPackages(false);
     }
-  }, { threshold: 0.1 });
+  }, { threshold: 0, rootMargin: '300px 0px' });
   loadMoreObserver.observe(moreEl);
 
   // Keep manual button as fallback
@@ -663,7 +663,7 @@ function createCard(pkg: PackageSummary, isAppSource: boolean): HTMLElement {
   if (pkg.description) {
     const desc = document.createElement('div');
     desc.className = 'pkg-desc';
-    desc.textContent = pkg.description;
+    desc.textContent = pkg.description.length > 120 ? pkg.description.slice(0, 120) + '\u2026' : pkg.description;
     desc.title = pkg.description;
     card.appendChild(desc);
   }

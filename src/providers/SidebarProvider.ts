@@ -1038,6 +1038,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
       cursor: pointer;
       transition: background 0.1s;
       outline: none;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 70px;
+      contain: layout style;
     }
     .pkg-card:hover,
     .pkg-card.focused { background: var(--vscode-list-hoverBackground); }

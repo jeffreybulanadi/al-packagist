@@ -1008,6 +1008,9 @@ export class PackageBrowserPanel {
       display: flex;
       flex-direction: column;
       gap: 4px;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 90px;
+      contain: layout style;
     }
     .pkg-card:hover,
     .pkg-card.focused { background: var(--vscode-list-hoverBackground); }
