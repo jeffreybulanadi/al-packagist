@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as https from 'https';
 import * as http from 'http';
+import * as zlib from 'zlib';
 import {
   NuGetServiceIndex,
   NuGetSearchResponse,
@@ -81,6 +82,71 @@ const BC_KEYWORDS = [
   'altpgen',
 ];
 
+// W1 package catalog
+const W1_CATALOG_KEY = 'nuget.w1catalog.v1';
+const W1_CATALOG_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+interface W1Catalog {
+  names: string[];
+  timestamp: number;
+}
+
+/**
+ * Bootstrap seed for cold start only; overridden by auto-discovered catalog once built.
+ * Used when: fresh install (catalog doesn't exist yet), or catalog still being built
+ * during this session. Do NOT expand manually - the background scan keeps this current.
+ */
+const W1_BOOTSTRAP_SEED: string[] = [
+  // Core framework
+  'Microsoft.Application',
+  'Microsoft.BaseApplication',
+  'Microsoft.Platform',
+  'Microsoft.SystemApplication',
+  'Microsoft.BusinessFoundation',
+  // AI & Copilot
+  'Microsoft.AITestToolkit',
+  'Microsoft.BankAccountReconciliationWithAI',
+  'Microsoft.BusinessCentralAgentBuilder',
+  'Microsoft.BusinessCentralAgentPlayground',
+  'Microsoft.CalculateSustainabilityEmissionwithCopilot',
+  'Microsoft.CreateProductInformationWithCopilot',
+  'Microsoft.ImageAnalyzer',
+  'Microsoft.LatePaymentPrediction',
+  'Microsoft.PayablesAgent',
+  'Microsoft.SalesandInventoryForecast',
+  'Microsoft.SalesLinesSuggestions',
+  'Microsoft.SalesOrderAgent',
+  // Integration & connectivity
+  'Microsoft.BusinessCentralIntelligentCloud',
+  'Microsoft.CompanyHub',
+  'Microsoft.DataArchive',
+  'Microsoft.DataSearch',
+  'Microsoft.FieldServiceIntegration',
+  'Microsoft.IntelligentCloudBase',
+  'Microsoft.MCPAPI',
+  'Microsoft.ShopifyConnector',
+  'Microsoft.SubscriptionBilling',
+  'Microsoft.UniversalPrintIntegration',
+  // Standards & compliance
+  'Microsoft.EssentialBusinessHeadlines',
+  'Microsoft.IntrastatCore',
+  'Microsoft.PEPPOL',
+  'Microsoft.SAF-T',
+  'Microsoft.ServiceDeclaration',
+  'Microsoft.VATGroupManagement',
+  // Operations
+  'Microsoft.Manufacturing',
+  'Microsoft.QualityManagement',
+  'Microsoft.ReviewGeneralLedgerEntries',
+  'Microsoft.ServiceManagement',
+  // Analytics & reporting
+  'Microsoft.PowerBIReports',
+  'Microsoft.RecommendedApps',
+  // Demo & developer tools
+  'Microsoft.ContosoCoffeeDemoDataset',
+  'Microsoft.PerformanceToolkit',
+];
+
 export class NuGetService implements INuGetService {
   private currentFeed: BCNuGetFeed;
   private endpointCache = new Map<string, CachedEndpoints>();
@@ -89,6 +155,8 @@ export class NuGetService implements INuGetService {
   private persistentCache?: vscode.Memento;
   /** Flat-container version list cache: packageId → all published versions. */
   private versionListCache = new Map<string, { versions: string[]; timestamp: number }>();
+  /** In-memory W1 package catalog; null until populated from cache or discovery. */
+  private w1CatalogNames: string[] | null = null;
 
   /** Pre-warm promise - resolves when background endpoint discovery completes */
   private warmupPromise?: Promise<void>;
@@ -137,6 +205,13 @@ export class NuGetService implements INuGetService {
       }
     }
 
+    // Restore W1 package catalog from previous session
+    const storedCatalog = globalState.get<W1Catalog>(W1_CATALOG_KEY);
+    if (storedCatalog && storedCatalog.names.length > 0) {
+      this.w1CatalogNames = storedCatalog.names;
+      log(`[catalog] Restored ${storedCatalog.names.length} W1 packages from cache`);
+    }
+
     // Pre-warm: discover endpoints for all default feeds in background
     this.warmupPromise = this.prewarm();
   }
@@ -165,7 +240,10 @@ export class NuGetService implements INuGetService {
         }
       }
 
-      // Phase 3: Pre-warm popular countries in parallel (low priority background work)
+      // Phase 3: Refresh W1 package catalog in background (auto-discovers new packages)
+      this.refreshW1Catalog().catch(() => {}); // fire-and-forget
+
+      // Phase 4: Pre-warm popular countries in parallel (low priority background work)
       const popular = ['us', 'au', 'gb', 'ca', 'de', 'nl'];
       const toWarm = popular.filter(cc =>
         cc !== defaultCountry && !this.searchCache.has(`browse|ms-symbols|false|${cc}|`)
@@ -1103,9 +1181,11 @@ export class NuGetService implements INuGetService {
     this.searchCache.clear();
     this.endpointCache.clear();
     this.registrationCache.clear();
+    this.w1CatalogNames = null;
     if (this.persistentCache) {
       this.persistentCache.update('nuget.endpoints', undefined);
       this.persistentCache.update('nuget.registrations', undefined);
+      this.persistentCache.update(W1_CATALOG_KEY, undefined);
     }
   }
 
@@ -1122,6 +1202,124 @@ export class NuGetService implements INuGetService {
       .sort((a, b) => a[1].timestamp - b[1].timestamp)
       .slice(0, cache.size - maxSize);
     for (const [key] of oldest) { cache.delete(key); }
+  }
+
+  /**
+   * Extract base package name from a symbols package ID.
+   * "Microsoft.ShopifyConnector.symbols.ec255f57-..." → "Microsoft.ShopifyConnector"
+   * Returns null if ".symbols" is not present.
+   */
+  private extractPackageBaseName(packageId: string): string | null {
+    const idx = packageId.indexOf('.symbols');
+    if (idx === -1) { return null; }
+    return packageId.substring(0, idx);
+  }
+
+  /**
+   * Returns the current W1 catalog names (auto-discovered), or the bootstrap seed
+   * when the catalog has not been built yet this session.
+   */
+  private getW1PackageNames(): string[] {
+    return this.w1CatalogNames ?? W1_BOOTSTRAP_SEED;
+  }
+
+  /**
+   * Background W1 catalog discovery — runs once per 24h on extension activation.
+   * Fires 26 parallel letter-prefix queries (q=Microsoft.A … q=Microsoft.Z) with
+   * adaptive pagination: letters that return a full page of 50 fire additional pages
+   * sequentially until a short page arrives, with a 50 ms delay between pages.
+   *
+   * On completion, updates the in-memory catalog and persists to globalState.
+   * Never throws — individual letter failures are silently skipped via Promise.allSettled.
+   */
+  private async refreshW1Catalog(): Promise<void> {
+    // If catalog is still fresh, ensure in-memory field is populated and return
+    if (this.persistentCache) {
+      const stored = this.persistentCache.get<W1Catalog>(W1_CATALOG_KEY);
+      if (stored && stored.names.length > 0 && Date.now() - stored.timestamp < W1_CATALOG_TTL_MS) {
+        if (!this.w1CatalogNames) {
+          this.w1CatalogNames = stored.names;
+        }
+        return;
+      }
+    }
+
+    const t0 = Date.now();
+    let endpoints: Awaited<ReturnType<typeof this.discoverEndpoints>>;
+    try {
+      endpoints = await this.discoverEndpoints();
+    } catch {
+      return; // Can't reach the feed - skip silently
+    }
+    const searchBaseUrl = endpoints.searchQueryService;
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+    const letterResults = await Promise.allSettled(
+      letters.map(async (letter) => {
+        const names: string[] = [];
+        let skip = 0;
+        const take = 50;
+
+        while (true) {
+          const params = new URLSearchParams({
+            q: `Microsoft.${letter}`,
+            skip: skip.toString(),
+            take: take.toString(),
+            prerelease: 'false',
+            semVerLevel: '2.0.0',
+          });
+
+          let page: NuGetSearchResponse;
+          try {
+            page = await this.httpGetJson<NuGetSearchResponse>(
+              `${searchBaseUrl}?${params.toString()}`,
+            );
+          } catch {
+            break; // letter query failed - stop paginating this letter
+          }
+
+          for (const pkg of page.data) {
+            if (this.getCountryFromId(pkg.id) !== undefined) { continue; }
+            if (!pkg.id.includes('.symbols')) { continue; }
+            const baseName = this.extractPackageBaseName(pkg.id);
+            if (baseName) { names.push(baseName); }
+          }
+
+          // Page was not full - no more results for this letter
+          if (page.data.length < take) { break; }
+
+          skip += take;
+          // Small delay between additional pages to avoid hammering the API
+          await new Promise(r => setTimeout(r, 50));
+        }
+
+        return names;
+      }),
+    );
+
+    // Merge results, deduplicating by lowercase key
+    const seen = new Set<string>();
+    const allNames: string[] = [];
+    for (const result of letterResults) {
+      if (result.status !== 'fulfilled') { continue; }
+      for (const name of result.value) {
+        const lower = name.toLowerCase();
+        if (!seen.has(lower)) {
+          seen.add(lower);
+          allNames.push(name);
+        }
+      }
+    }
+
+    const ms = Date.now() - t0;
+    log(`[catalog] Discovered ${allNames.length} W1 packages in ${ms}ms`);
+
+    // Update in-memory catalog and persist
+    this.w1CatalogNames = allNames;
+    if (this.persistentCache) {
+      const catalog: W1Catalog = { names: allNames, timestamp: Date.now() };
+      this.persistentCache.update(W1_CATALOG_KEY, catalog);
+    }
   }
 
   /**
@@ -1307,66 +1505,12 @@ export class NuGetService implements INuGetService {
       return all;
     }
 
-    // W1 mode: comprehensive targeted queries for all known production W1 packages.
-    // Every query targets a single package by exact name (~50-100 KB each) so all
-    // requests complete in parallel in ~500 ms, vs the old approach of 4 empty-query
-    // pages (2-5 MB each) that blocked for 8-10 s and yielded only ~9 W1 packages.
-    const coreNames = [
-      'Microsoft.Application', 'Microsoft.BaseApplication',
-      'Microsoft.Platform', 'Microsoft.SystemApplication',
-      'Microsoft.BusinessFoundation',
-    ];
-    // Confirmed W1 packages on the MSSymbols feed, curated for developer usefulness.
-    // Excludes: country-localization packs, language packs, pure test libraries,
-    // legacy migration tools, and country-named variants (e.g. ContosoCoffeeDemoDatasetAT).
-    const extendedW1Names = [
-      // AI & Copilot
-      'Microsoft.AITestToolkit',
-      'Microsoft.BankAccountReconciliationWithAI',
-      'Microsoft.BusinessCentralAgentBuilder',
-      'Microsoft.BusinessCentralAgentPlayground',
-      'Microsoft.CalculateSustainabilityEmissionwithCopilot',
-      'Microsoft.CreateProductInformationWithCopilot',
-      'Microsoft.ImageAnalyzer',
-      'Microsoft.LatePaymentPrediction',
-      'Microsoft.PayablesAgent',
-      'Microsoft.SalesandInventoryForecast',
-      'Microsoft.SalesLinesSuggestions',
-      'Microsoft.SalesOrderAgent',
-      // Integration & connectivity
-      'Microsoft.BusinessCentralIntelligentCloud',
-      'Microsoft.CompanyHub',
-      'Microsoft.DataArchive',
-      'Microsoft.DataSearch',
-      'Microsoft.FieldServiceIntegration',
-      'Microsoft.IntelligentCloudBase',
-      'Microsoft.MCPAPI',
-      'Microsoft.ShopifyConnector',
-      'Microsoft.SubscriptionBilling',
-      'Microsoft.UniversalPrintIntegration',
-      // Standards & compliance
-      'Microsoft.EssentialBusinessHeadlines',
-      'Microsoft.IntrastatCore',
-      'Microsoft.PEPPOL',
-      'Microsoft.SAF-T',
-      'Microsoft.ServiceDeclaration',
-      'Microsoft.VATGroupManagement',
-      // Operations
-      'Microsoft.Manufacturing',
-      'Microsoft.QualityManagement',
-      'Microsoft.ReviewGeneralLedgerEntries',
-      'Microsoft.ServiceManagement',
-      // Analytics & reporting
-      'Microsoft.PowerBIReports',
-      'Microsoft.RecommendedApps',
-      // Demo & developer tools
-      'Microsoft.ContosoCoffeeDemoDataset',
-      'Microsoft.PerformanceToolkit',
-    ];
-    const allTargetedQueries = [
-      ...coreNames.map(name => `${name}.symbols`),
-      ...extendedW1Names.map(name => `${name}.symbols`),
-    ];
+    // W1 mode: fire targeted queries for all catalog-discovered W1 packages.
+    // Names come from the auto-discovered catalog (refreshed every 24h in background)
+    // or from the bootstrap seed on cold start. Both code paths use the same query
+    // structure: one targeted query per package, all fired in parallel.
+    const allW1Names = this.getW1PackageNames();
+    const allTargetedQueries = allW1Names.map(name => `${name}.symbols`);
     const corePromises = allTargetedQueries.map(q => {
       const params = new URLSearchParams({
         q, skip: '0', take: '10',
@@ -1426,8 +1570,9 @@ export class NuGetService implements INuGetService {
     return new Promise((resolve, reject) => {
       const isHttps = url.startsWith('https');
       const client = isHttps ? https : http;
-      const options = isHttps ? { agent: keepAliveAgent, headers: { 'Accept': 'application/json' } }
-        : { headers: { 'Accept': 'application/json' } };
+      const options = isHttps
+        ? { agent: keepAliveAgent, headers: { 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' } }
+        : { headers: { 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' } };
       const request = client.get(url, options, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           if (redirectsLeft <= 0) {
@@ -1441,12 +1586,29 @@ export class NuGetService implements INuGetService {
           reject(new Error(`HTTP ${res.statusCode} from ${url}`));
           return;
         }
-        let data = '';
-        res.on('data', chunk => { data += chunk; });
-        res.on('end', () => {
-          try { resolve(JSON.parse(data) as T); }
+
+        // Decompress response if needed
+        const encoding = (res.headers['content-encoding'] ?? '').toLowerCase();
+        let stream: NodeJS.ReadableStream = res;
+        if (encoding === 'gzip') {
+          const gunzip = zlib.createGunzip();
+          res.pipe(gunzip);
+          stream = gunzip;
+        } else if (encoding === 'deflate') {
+          const inflate = zlib.createInflate();
+          res.pipe(inflate);
+          stream = inflate;
+        }
+
+        const chunks: Buffer[] = [];
+        stream.on('data', (chunk: Buffer | string) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        });
+        stream.on('end', () => {
+          try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as T); }
           catch { reject(new Error(`Failed to parse JSON from ${url}`)); }
         });
+        stream.on('error', reject);
       });
       request.on('error', reject);
       request.setTimeout(REQUEST_TIMEOUT_MS, () => {
