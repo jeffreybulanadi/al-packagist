@@ -144,6 +144,10 @@ export class PackageInstallService implements IPackageInstallService {
     const zip = new AdmZip(nupkgBuffer);
     const entries = zip.getEntries();
     const extracted: string[] = [];
+    const resolvedTargetDir = path.resolve(targetDir);
+    const allowedTargetPrefix = resolvedTargetDir.endsWith(path.sep)
+      ? resolvedTargetDir
+      : `${resolvedTargetDir}${path.sep}`;
 
     // Derive publisher from packageId (e.g., "Microsoft" from "Microsoft.Platform.symbols")
     const idParts = packageId.split('.');
@@ -167,7 +171,12 @@ export class PackageInstallService implements IPackageInstallService {
           log(`  -> Renamed to standard format: ${fileName}`);
         }
 
-        const outPath = path.join(targetDir, fileName);
+        const outPath = path.resolve(targetDir, fileName);
+        if (!outPath.startsWith(allowedTargetPrefix)) {
+          log(`  -> WARNING: Skipped suspicious ZIP entry outside target directory: ${entryName}`);
+          continue;
+        }
+
         fs.writeFileSync(outPath, entry.getData());
         extracted.push(outPath);
         log(`  -> Extracted: ${fileName}`);

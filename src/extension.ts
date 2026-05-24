@@ -44,6 +44,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Sidebar Webview (package browser in activity bar)
   const sidebarProvider = new SidebarProvider(context, nugetService, alProjectService, installService, artifactsService, updateService);
+  context.subscriptions.push(sidebarProvider);
 
   // Installed Packages Tree
   const installedProvider = new InstalledPackagesProvider(alProjectService, installService);

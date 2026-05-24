@@ -5,14 +5,16 @@ import { PackageDetailPanel } from './PackageDetailPanel';
 import { log } from '../extension';
 import { getNonce } from '../utils/nonce';
 import { FALLBACK_VERSIONS, FALLBACK_COUNTRIES, LAST_UPDATE_CHECK_KEY } from '../utils/constants';
+import { validateWebviewMessage } from '../utils/validation';
 
-export class SidebarProvider implements vscode.WebviewViewProvider {
+export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   public static readonly viewType = 'alPackagist.sidebar';
 
   private view?: vscode.WebviewView;
   private extensionUri: vscode.Uri;
   private currentFeedId = 'ms-symbols';
   private searchGeneration = 0;
+  private disposables: vscode.Disposable[] = [];
 
   constructor(
     private context: vscode.ExtensionContext,
@@ -24,9 +26,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   ) {
     this.extensionUri = context.extensionUri;
 
-    this.alProjectService.onDidChangeProject(() => {
-      this.sendAlProjectInfo();
-    });
+    this.disposables.push(
+      this.alProjectService.onDidChangeProject(() => {
+        this.sendAlProjectInfo();
+      }),
+    );
   }
 
   resolveWebviewView(
@@ -50,18 +54,25 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     webviewView.webview.html = this.getHtml(webviewView.webview);
 
     webviewView.webview.onDidReceiveMessage(
-      (message: WebviewMessage) => this.handleMessage(message),
+      (message: unknown) => this.handleMessage(message),
       undefined,
       this.context.subscriptions
     );
 
     this.sendThemeInfo();
-    this.context.subscriptions.push(
+    this.disposables.push(
       vscode.window.onDidChangeActiveColorTheme(() => this.sendThemeInfo())
     );
   }
 
-  private async handleMessage(message: WebviewMessage): Promise<void> {
+  private async handleMessage(rawMessage: unknown): Promise<void> {
+    const validationResult = validateWebviewMessage(rawMessage);
+    if (!validationResult.valid) {
+      log(`[handleMessage] WARNING: Rejected invalid webview message: ${validationResult.reason}`);
+      return;
+    }
+
+    const message = validationResult.message;
     switch (message.type) {
       case 'ready':
         this.sendAlProjectInfo();
@@ -722,6 +733,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   refresh(): void {
     this.nugetService.clearCache();
     this.view?.webview.postMessage({ type: 'loading', payload: { isLoading: false } });
+  }
+
+  dispose(): void {
+    while (this.disposables.length > 0) {
+      this.disposables.pop()?.dispose();
+    }
   }
 
   private getCustomFeedTabs(): string {

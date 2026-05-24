@@ -9,11 +9,7 @@ import {
   ALAppJson,
 } from '../models/types';
 
-export interface INuGetService {
-  clearCache(): void;
-  dispose(): void;
-  setActiveFeed(feedId: string): void;
-  setFeedUrl(url: string): void;
+export interface INuGetSearchService {
   searchAllFeedsSWR(
     query: string, skip: number, take: number,
     prerelease: boolean, country?: string, bcVersion?: string,
@@ -23,6 +19,21 @@ export interface INuGetService {
     prerelease: boolean, country?: string, bcVersion?: string,
   ): { cached: NuGetSearchResponse | null; fresh: Promise<NuGetSearchResponse> };
   searchCoreOnly(country?: string, bcVersion?: string, prerelease?: boolean): Promise<NuGetSearchResponse>;
+  mapSearchResultToSummary(
+    result: NuGetSearchResult,
+    installedDeps?: string[],
+    appJsonDepGuids?: string[],
+    hasPlatformDep?: boolean,
+    hasApplicationDep?: boolean,
+  ): PackageSummary;
+}
+
+export interface INuGetDownloadService {
+  getDownloadUrl(packageId: string, version: string): string;
+  downloadBuffer(url: string, retries?: number): Promise<Buffer>;
+}
+
+export interface INuGetRegistryService {
   resolveCorePackages(
     country?: string,
     bcVersion?: string,
@@ -32,17 +43,17 @@ export interface INuGetService {
     applicationVersion?: string,
   ): Promise<Array<{ id: string; version: string }>>;
   getPackageDetail(packageId: string, installedDeps?: string[]): Promise<PackageDetail | null>;
-  mapSearchResultToSummary(
-    result: NuGetSearchResult,
-    installedDeps?: string[],
-    appJsonDepGuids?: string[],
-    hasPlatformDep?: boolean,
-    hasApplicationDep?: boolean,
-  ): PackageSummary;
   getLatestVersionForPackage(packageId: string, feedUrl?: string): Promise<string | undefined>;
-  getDownloadUrl(packageId: string, version: string): string;
-  downloadBuffer(url: string, retries?: number): Promise<Buffer>;
 }
+
+export interface INuGetFeedService {
+  setActiveFeed(feedId: string): void;
+  setFeedUrl(url: string): void;
+  clearCache(): void;
+  dispose(): void;
+}
+
+export interface INuGetService extends INuGetSearchService, INuGetDownloadService, INuGetRegistryService, INuGetFeedService {}
 
 export interface IPackageInstallService {
   initPersistentCache(globalState: vscode.Memento): void;
