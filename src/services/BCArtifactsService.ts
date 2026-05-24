@@ -177,8 +177,9 @@ export class BCArtifactsService implements IBCArtifactsService {
     ];
 
     for (const code of countries) {
-      const label = COUNTRY_LABELS[code] || code.toUpperCase();
-      options.push({ value: code, label: `${code.toUpperCase()} - ${label}` });
+      const label = COUNTRY_LABELS[code] ?? code.toUpperCase();
+      const display = COUNTRY_LABELS[code] ? `${code.toUpperCase()} - ${label}` : code.toUpperCase();
+      options.push({ value: code, label: display });
     }
     return options;
   }
@@ -284,13 +285,21 @@ export class BCArtifactsService implements IBCArtifactsService {
 
 /** Map BC major version to release wave label */
 function getWaveLabel(major: number): string | undefined {
-  const waves: Record<number, string> = {
+  if (major < 17) { return undefined; }
+  // Known named waves
+  const namedWaves: Record<number, string> = {
     17: '2020 W2', 18: '2021 W1', 19: '2021 W2',
     20: '2022 W1', 21: '2022 W2', 22: '2023 W1', 23: '2023 W2',
     24: '2024 W1', 25: '2024 W2', 26: '2025 W1', 27: '2025 W2',
     28: '2026 W1', 29: '2026 W2', 30: '2027 W1',
   };
-  return waves[major];
+  if (namedWaves[major]) { return namedWaves[major]; }
+  // Auto-derive future waves: BC31=2027W2, BC32=2028W1, BC33=2028W2 ...
+  // Pattern: even majors = W1, odd majors (>=19) = W2
+  // Starting year: BC30 = 2027 W1, so BC31 = 2027 W2, BC32 = 2028 W1 ...
+  const baseYear = 2027 + Math.floor((major - 30) / 2);
+  const wave = (major % 2 === 0) ? 'W1' : 'W2';
+  return `${baseYear} ${wave}`;
 }
 
 // Serialization (Map doesn't serialize to JSON)
