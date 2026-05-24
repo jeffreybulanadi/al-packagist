@@ -269,6 +269,10 @@ function browse(): void {
   packages = [];
   totalHits = 0;
   hasLoaded = false;
+  // Reset loading flag so that any in-flight search from a prior browse does not
+  // block the new request. The server-side generation guard handles cancellation
+  // of superseded in-flight responses, so it is safe to clear this here.
+  isLoading = false;
   installAllBtn.disabled = false;
   installAllBtn.textContent = 'Install All Core';
   installProgress.classList.remove('active');
