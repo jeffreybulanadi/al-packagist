@@ -7,7 +7,7 @@
 
 A VS Code extension for browsing, searching, and installing Business Central NuGet symbol packages. Resolves packages to the BC version declared in `app.json`, supports W1 and 40+ country localizations, and works with custom NuGet V3 feeds alongside the built-in Microsoft and AppSource feeds.
 
-![AL Packagist sidebar showing Microsoft Symbols tab with BC version and country filter](screenshots/sidebar-overview.png)
+![AL Packagist sidebar showing Microsoft Symbols tab with BC version and country filter](screenshots/overview.jpg)
 
 ## Requirements
 
@@ -30,15 +30,17 @@ The sidebar has three tabs: **Microsoft Symbols**, **AppSource**, and any custom
 
 **AppSource** accepts a publisher name, an extension name, or both. The search normalizes publisher names so `Professional Advantage` and `ProfessionalAdvantage` produce the same results. Results load incrementally as you scroll.
 
+![AppSource tab showing publisher search with package list and package detail panel](screenshots/appsource-symbols-s1.jpg)
+
 **Custom feeds** -- any NuGet V3 service index URL added in settings appears as its own tab.
 
-![Microsoft Symbols tab with version selector set to BC 25 and country set to W1](screenshots/sidebar-microsoft-symbols.png)
+![Version selector dropdown listing BC 17 through BC 28 with country filter](screenshots/version-selections.jpg)
 
 ### Package detail
 
 Clicking any package opens a panel with the full version history sorted by publish date (yanked versions excluded), dependency tree, authors, description, and project and license links. Any version in the history can be installed directly from the panel.
 
-![Package detail panel showing version history and dependency tree](screenshots/package-detail.png)
+![Package detail panel showing version history and install button](screenshots/install-symbols.jpg)
 
 ### Restore All Packages
 
@@ -56,7 +58,7 @@ Every entry in `app.json`'s `dependencies` array gets an inline status label:
 
 The summary line above the array shows installed and missing counts. Clicking it runs Restore All Packages.
 
-![app.json with CodeLens labels showing Installed, Outdated, and Missing status per dependency](screenshots/codelens-appjson.png)
+![app.json with CodeLens showing dependency count summary and per-entry Missing status](screenshots/app-json-click-to-restore.jpg)
 
 ### Sidebar actions
 
