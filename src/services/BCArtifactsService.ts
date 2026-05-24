@@ -45,8 +45,8 @@ const COUNTRY_LABELS: Record<string, string> = {
 };
 
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour - versions change rarely
-// Cache key includes version to auto-invalidate when backend changes (v1=CDN, v2=NuGet)
-const CACHE_KEY = 'bcartifacts.catalog.v2';
+// Cache key includes version to auto-invalidate when backend changes
+const CACHE_KEY = 'bcartifacts.catalog.v3';
 
 /**
  * Service for discovering available Business Central versions and country
@@ -68,8 +68,9 @@ export class BCArtifactsService implements IBCArtifactsService {
 
   initPersistentCache(globalState: vscode.Memento): void {
     this.persistentCache = globalState;
-    // Clean up old cache key from CDN-based version
+    // Clean up old cache keys from previous versions
     globalState.update('bcartifacts.catalog', undefined);
+    globalState.update('bcartifacts.catalog.v2', undefined);
     const stored = globalState.get<{ data: SerializedCatalog; timestamp: number }>(CACHE_KEY);
     if (stored && Date.now() - stored.timestamp < CACHE_TTL_MS) {
       this.catalogCache = stored;
@@ -97,7 +98,9 @@ export class BCArtifactsService implements IBCArtifactsService {
     const versionsByMajor = new Map<number, ArtifactVersion[]>();
     for (const ver of allVersionStrings) {
       const major = parseInt(ver.split('.')[0], 10);
-      if (isNaN(major) || major < 14) { continue; } // BC starts at v14
+      // NuGet symbol packages for BC start at v17 (2020 Wave 2).
+      // Earlier versions were never published to the MSSymbols feed.
+      if (isNaN(major) || major < 17) { continue; }
       let list = versionsByMajor.get(major);
       if (!list) { list = []; versionsByMajor.set(major, list); }
       list.push({ version: ver, major, countries: [] });
@@ -282,11 +285,10 @@ export class BCArtifactsService implements IBCArtifactsService {
 /** Map BC major version to release wave label */
 function getWaveLabel(major: number): string | undefined {
   const waves: Record<number, string> = {
-    14: '2019 W1', 15: '2019 W2', 16: '2020 W1', 17: '2020 W2',
-    18: '2021 W1', 19: '2021 W2', 20: '2022 W1', 21: '2022 W2',
-    22: '2023 W1', 23: '2023 W2', 24: '2024 W1', 25: '2024 W2',
-    26: '2025 W1', 27: '2025 W2', 28: '2026 W1', 29: '2026 W2',
-    30: '2027 W1',
+    17: '2020 W2', 18: '2021 W1', 19: '2021 W2',
+    20: '2022 W1', 21: '2022 W2', 22: '2023 W1', 23: '2023 W2',
+    24: '2024 W1', 25: '2024 W2', 26: '2025 W1', 27: '2025 W2',
+    28: '2026 W1', 29: '2026 W2', 30: '2027 W1',
   };
   return waves[major];
 }
