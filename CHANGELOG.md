@@ -2,6 +2,13 @@
 
 All notable changes to AL Packagist are documented here.
 
+## [1.1.1] - 2026-05-25
+
+### Improved
+
+- README expanded with a visual capabilities walkthrough covering the full install workflow from package browser to CodeLens restore.
+- CodeLens per-dependency status is now informational only. The single restore action lives on the summary line, removing the duplicate "Missing - Click to restore" entry that appeared alongside it.
+
 ## [1.1.0] - 2026-05-24
 
 ### Highlights
