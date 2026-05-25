@@ -7,6 +7,8 @@
 
 A VS Code extension for browsing, searching, and installing Business Central NuGet symbol packages. Resolves packages to the BC version declared in `app.json`, supports W1 and 40+ country localizations, and works with custom NuGet V3 feeds alongside the built-in Microsoft and AppSource feeds.
 
+![AL Packagist sidebar showing Microsoft Symbols tab with BC version and country filter](screenshots/main-overview.jpg)
+
 ![AL Packagist sidebar showing Microsoft Symbols tab with BC version and country filter](screenshots/overview.jpg)
 
 ## What it does
@@ -69,6 +71,8 @@ The sidebar has three tabs: **Microsoft Symbols**, **AppSource**, and any custom
 **Microsoft Symbols** lists W1 packages and all country-specific variants. The version selector and country selector are both populated live from Microsoft's feeds -- no hardcoded version list, no hardcoded country list. New BC wave releases and new localizations appear automatically.
 
 **AppSource** accepts a publisher name, an extension name, or both. The search normalizes publisher names so `Professional Advantage` and `ProfessionalAdvantage` produce the same results. Results load incrementally as you scroll.
+
+![AppSource tab showing publisher search with package list and package detail panel](screenshots/appsource-symbols-s2.jpg)
 
 ![AppSource tab showing publisher search with package list and package detail panel](screenshots/appsource-symbols-s1.jpg)
 
